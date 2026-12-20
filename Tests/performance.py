@@ -3,7 +3,8 @@
 Samples running processes every five seconds. The read-only --status command
 checks placement outside the timed interval unless --skip-placement is set.
 Discard partial runs. CPU and I/O deltas exclude unobserved lifetimes. Reload
-latency is from system-wide log events, not presentation on screen.
+latency estimates pair helper requests with system-wide WidgetKit events.
+Exit codes are 0 for complete, 1 for observed reload failure and 2 for inconclusive.
 """
 import argparse
 import ctypes as ct
@@ -12,36 +13,29 @@ from functools import lru_cache
 import json
 from pathlib import Path
 import platform
-import plistlib
 import re
 import statistics
 import subprocess
+import sys
 import time
 
-from installed_app import HELPER, WIDGET, bundle_info, resolve_app
+from installed_app import HELPER, WIDGET, battery_snapshot, bundle_info, probe_status, resolve_app
 
 MIB = 1024 ** 2
-
-
-def placement(app):
-    """Keep unknown placement distinct from a confirmed count of zero."""
-    try:
-        output = subprocess.check_output([app / HELPER, "--status"], text=True,
-                                         stderr=subprocess.DEVNULL, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    match = re.search(r"^Placed Wattcher widgets: (\d+)$", output, re.MULTILINE)
-    return int(match[1]) if match else None
 
 
 def metadata(app):
     info = bundle_info(app)
     # Omit the account name and use only a model shared by many devices.
     path = Path("~") / app.relative_to(Path.home()) if app.is_relative_to(Path.home()) else app
+    try:
+        model = subprocess.check_output(
+            ["/usr/sbin/sysctl", "-n", "hw.model"], text=True, timeout=5).strip() or None
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        model = None
     return dict(installation_path=str(path), version=info["CFBundleShortVersionString"],
                 build=info["CFBundleVersion"], macos_version=platform.mac_ver()[0],
-                hardware_model=subprocess.check_output(
-                    ["/usr/sbin/sysctl", "-n", "hw.model"], text=True).strip())
+                hardware_model=model)
 
 
 # sys/resource.h, struct rusage_info_v4. Keep all trailing fields allocated.
@@ -64,14 +58,15 @@ def resource_api():
     libproc = ct.CDLL("/usr/lib/libproc.dylib", use_errno=True)
     libproc.proc_pid_rusage.argtypes = [ct.c_int, ct.c_int, ct.POINTER(Usage)]
     timebase = (ct.c_uint32 * 2)()
-    if ct.CDLL(None).mach_timebase_info(ct.byref(timebase)):
+    if ct.CDLL(None).mach_timebase_info(ct.byref(timebase)) or not all(timebase):
         raise RuntimeError("Cannot determine Mach timebase")
     return libproc, timebase[0] / timebase[1] / 1e9
 
 
 def processes(roles):
     libproc, _ = resource_api()
-    listing = subprocess.check_output(["/bin/ps", "-A", "-o", "pid=", "-o", "comm="], text=True)
+    listing = subprocess.check_output(
+        ["/bin/ps", "-Aww", "-o", "pid=", "-o", "comm="], text=True, timeout=5)
     for line in listing.splitlines():
         fields = line.split(None, 1)
         if len(fields) != 2 or fields[1] not in roles:
@@ -85,37 +80,58 @@ def processes(roles):
         yield (roles[fields[1]], pid, usage.start), usage
 
 
-def battery():
-    raw = plistlib.loads(subprocess.check_output(
-        ["/usr/sbin/ioreg", "-arc", "AppleSmartBattery", "-d", "1"]))
-    if not raw:
-        return None
-    return (raw[0].get("UpdateTime"), raw[0].get("ExternalConnected"))
-
-
 def local_stamp(t):
     return datetime.fromtimestamp(t).isoformat(timespec="milliseconds")
 
 
-def reloads(start, end):
+def reloads(start, end, helper_pids):
     predicate = ('(process == "Wattcher" AND eventMessage CONTAINS "reloadTimelines") OR '
                  '(process == "chronod" AND eventMessage CONTAINS "io.emeren.wattcher.power" '
                  'AND (eventMessage CONTAINS "Reload success" OR eventMessage CONTAINS "Reload failed"))')
-    lines = subprocess.check_output([
-        "/usr/bin/log", "show", "--style", "compact", "--info",
-        "--start", datetime.fromtimestamp(start).strftime("%Y-%m-%d %H:%M:%S"),
-        "--predicate", predicate], text=True)
+    try:
+        lines = subprocess.check_output([
+            "/usr/bin/log", "show", "--style", "compact", "--info",
+            "--start", datetime.fromtimestamp(start).strftime("%Y-%m-%d %H:%M:%S"),
+            "--predicate", predicate], text=True, stderr=subprocess.DEVNULL, timeout=30)
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return dict(evidence="unavailable")
+    return parse_reloads(lines, start, end, helper_pids)
+
+
+def parse_reloads(lines, start, end, helper_pids):
+    """Count only explicit, attributable events. Missing logs cannot establish zero reloads."""
     requests, successes, failures = [], [], []
+    malformed = False
+    other_helper = False
     for line in lines.splitlines():
-        if not re.match(r"^\d{4}-", line):
+        if line.startswith("Filtering the log data using") or not re.search(r"\bio\.emeren\.wattcher\.power\b", line):
             continue
-        when = datetime.fromisoformat(line[:23]).timestamp()
+        try:
+            when = datetime.fromisoformat(line[:23]).timestamp()
+        except (ValueError, OverflowError, OSError):
+            malformed = True
+            continue
         if not start <= when <= end:
             continue
-        if "reloadTimelines(ofKind:)" in line and "io.emeren.wattcher.power" in line:
-            requests.append(when)
-        elif "timeline.store]" in line:
-            (successes if "Reload success" in line else failures).append(when)
+        if "reloadTimelines(ofKind:)" in line:
+            helper = re.search(r"\bWattcher\[([0-9]+)[:\]]", line)
+            if not helper:
+                malformed = True
+            elif int(helper[1]) not in helper_pids:
+                other_helper = True
+            else:
+                requests.append(when)
+        elif "timeline.store]" in line and "Reload success" in line:
+            successes.append(when)
+        elif "timeline.store]" in line and "Reload failed" in line:
+            failures.append(when)
+        else:
+            malformed = True
+    if other_helper:
+        # chronod does not identify which installed copy initiated its reload.
+        return dict(evidence="ambiguous", requests=len(requests))
+    if not (requests or successes or failures):
+        return dict(evidence="malformed" if malformed else "no_matching_events")
     # Only pair one success per request in the following second. WidgetKit can
     # also reload on its own or coalesce requests.
     unmatched = successes.copy()
@@ -125,8 +141,10 @@ def reloads(start, end):
         if match is not None:
             unmatched.remove(match)
             delays.append(round(1000 * (match - t)))
-    return dict(requests=len(requests), successes=len(successes), failures=len(failures),
-                paired_within_1s=len(delays), median_ms=statistics.median(delays) if delays else None,
+    return dict(evidence="partial" if malformed else "observed",
+                requests=len(requests), successes=len(successes), failures=len(failures),
+                paired_within_1s=len(delays), unpaired_requests=len(requests) - len(delays),
+                median_ms=statistics.median(delays) if delays else None,
                 paired_ms=delays)
 
 
@@ -142,7 +160,8 @@ def summarize(frames, seconds_per_tick, widget_optional):
         for key, value in batch.items():
             tracks.setdefault(key, []).append((now, value))
 
-    elapsed = frames[-1][0] - frames[0][0]
+    elapsed = frames[-1][0] - frames[0][0] if frames else 0
+    timed = len(frames) >= 2 and all(b[0] > a[0] for a, b in zip(frames, frames[1:]))
     observed = {role for role, _, _ in tracks}
     # A missing optional widget is fine. If one ran for only part of the
     # measurement, the aggregate still omits some of its work.
@@ -150,7 +169,7 @@ def summarize(frames, seconds_per_tick, widget_optional):
     for role, count in counts.items():
         instances = sum(key[0] == role for key in tracks)
         coverage[role] = dict(samples=count, instances=instances,
-                              complete=instances == 1 and count == len(frames))
+                              complete=timed and instances == 1 and count == len(frames))
     partial = any(not coverage[role]["complete"] for role in expected | observed)
     report = dict(expected_roles=sorted(expected), observed_roles=sorted(observed),
                   missing_roles=sorted(expected - observed), partial_process_coverage=partial,
@@ -163,6 +182,17 @@ def summarize(frames, seconds_per_tick, widget_optional):
     for (role, pid, _), samples in tracks.items():
         first_t, a = samples[0]
         last_t, b = samples[-1]
+        details = dict(role=role, pid=pid, samples=len(samples), footprint_mib=round(b.footprint / MIB, 2))
+        report["processes"].append(details)
+        if not coverage[role]["complete"]:
+            continue
+        counters = ("user", "system", "interrupt_wakes", "package_wakes", "written", "logical")
+        if any(getattr(current, key) < getattr(previous, key)
+               for (_, previous), (_, current) in zip(samples, samples[1:]) for key in counters):
+            details["counter_reset"] = True
+            coverage[role]["complete"] = False
+            report["partial_process_coverage"] = True
+            continue
         delta = dict(cpu=(b.user + b.system - a.user - a.system) * seconds_per_tick,
                      interrupt_wakes=b.interrupt_wakes - a.interrupt_wakes,
                      package_wakes=b.package_wakes - a.package_wakes,
@@ -170,9 +200,9 @@ def summarize(frames, seconds_per_tick, widget_optional):
                      logical_bytes_written=b.logical - a.logical)
         for key in totals:
             totals[key] += delta[key]
-        report["processes"].append(dict(
-            role=role, pid=pid, samples=len(samples), observed_s=round(last_t - first_t, 2),
-            footprint_mib=round(b.footprint / MIB, 2), cpu_s=round(delta.pop("cpu"), 5), **delta))
+        details.update(observed_s=round(last_t - first_t, 2), cpu_s=round(delta.pop("cpu"), 5), **delta)
+    if report["partial_process_coverage"]:
+        return report
     cpu = totals.pop("cpu")
     report.update(cpu_pct_one_core=round(100 * cpu / elapsed, 4), cpu_s=round(cpu, 5),
                   footprint_mib=dict(start=round(footprints[0] / MIB, 2),
@@ -188,30 +218,79 @@ def audit(seconds, app=None, widget_optional=False, skip_placement=False):
     roles = {str(app / HELPER): "helper", str(app / WIDGET): "widget"}
     info = metadata(app)
     _, seconds_per_tick = resource_api()
-    before = None if skip_placement else placement(app)
+    issues = set()
+    if not info["hardware_model"] or not info["macos_version"]:
+        issues.add("metadataUnavailable")
+    before = None if skip_placement else probe_status(app / HELPER)
     frames, readings = [], []
     offset = 0
     while True:
-        batch = dict(processes(roles))
-        now = time.monotonic()
+        try:
+            batch = dict(processes(roles))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            issues.add("processProbeFailed")
+            batch = {}
+        now, wall = time.monotonic(), time.time()
         if not frames:
-            start = time.time()
+            start = wall
+        elif abs(now - frames[0][0] - offset) > 1:
+            issues.add("timingDiscontinuity")
         frames.append((now, batch))
-        sample = battery()
-        if sample and (not readings or readings[-1] != sample):
-            readings.append(sample)
+        raw = battery_snapshot()
+        if raw is None or not 0 <= time.time() - raw["UpdateTime"] < 300:
+            issues.add("batteryUnavailable")
+        else:
+            sample = (raw["UpdateTime"], raw["ExternalConnected"])
+            if readings and readings[-1][1] != sample[1]:
+                issues.add("powerSourceChanged")
+            if readings and sample[0] < readings[-1][0]:
+                issues.add("batteryTimeReversed")
+            if not readings or readings[-1] != sample:
+                readings.append(sample)
         if offset == seconds:
             break
         offset = min(offset + 5, seconds)
         time.sleep(max(0, frames[0][0] + offset - time.monotonic()))
-    end = time.time()
-    after = None if skip_placement else placement(app)
+    end = wall
+    after = None if skip_placement else probe_status(app / HELPER)
+    probes = {"before": before, "after": after}
+    counts = {key: status.placed_widgets if status else None for key, status in probes.items()}
+    if not skip_placement:
+        if before.errors or after.errors:
+            issues.add("statusProbeFailed")
+        if None not in counts.values() and counts["before"] != counts["after"]:
+            issues.add("placementChanged")
+        if not widget_optional and 0 in counts.values():
+            issues.add("noPlacedWidget")
+
+    usage = summarize(frames, seconds_per_tick, widget_optional)
+    if usage["partial_process_coverage"]:
+        issues.add("partialProcessCoverage")
+    if abs(end - start - usage["elapsed_s"]) > 1 or abs(usage["elapsed_s"] - seconds) > 1:
+        issues.add("timingDiscontinuity")
+    helper_pids = {p["pid"] for p in usage["processes"] if p["role"] == "helper"}
+    events = reloads(start, end, helper_pids)
+    helper_only = widget_optional and "widget" not in usage["observed_roles"] and not any(counts.values())
+    if events["evidence"] != "observed":
+        if not (helper_only and events["evidence"] == "no_matching_events"):
+            issues.add("reloadsUnobservable")
+    elif not helper_only and not events.get("paired_within_1s"):
+        issues.add("noPairedReloads")
+    if events.get("failures"):
+        issues.add("reloadFailed")
+
     return dict(**info, start=local_stamp(start), end=local_stamp(end), requested_s=seconds,
-                placed_widgets=dict(before=before, after=after),
-                **summarize(frames, seconds_per_tick, widget_optional),
-                battery_snapshots=[dict(source_time=local_stamp(t) if t else None, plugged=plugged)
-                                   for t, plugged in readings],
-                widget_reloads=reloads(start, end))
+                placement_checked=not skip_placement, placed_widgets=counts,
+                status_errors={key: status.errors if status else None for key, status in probes.items()},
+                **usage, battery_snapshots=[dict(source_time=local_stamp(t), plugged=plugged)
+                                            for t, plugged in readings],
+                widget_reloads=events, issues=sorted(issues))
+
+
+def exit_code(report):
+    if "reloadFailed" in report["issues"]:
+        return 1
+    return 2 if report["issues"] else 0
 
 
 if __name__ == "__main__":
@@ -225,6 +304,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         result = audit(**vars(args))
-    except ValueError as error:
+    except (OSError, ValueError, RuntimeError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))
+    sys.exit(exit_code(result))
