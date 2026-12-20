@@ -16,6 +16,14 @@ Wattcher 0.2.4 (17) on an M5 Pro MacBook Pro running macOS 27.3, on battery with
 
 Both processes were present for all three runs. Widget placement was checked before and after each run. These figures describe a short session on one Mac. They exclude shared macOS services and cannot predict battery life.
 
+## Diagnostics
+
+Run the installed helper with `--status --json` for a single probe. Source builds emit JSON with `schemaVersion` 1, `login`, `placedWidgets`, `reading` and `errors`. A reading contains its hardware timestamp in Unix seconds (`date`), `status`, `inputW`, `usageW`, `plugged` and, when known, `sampleCount`. Unavailable fields are omitted. A failed check exits 1 and preserves any successful fields. Zero widgets and a cleared snapshot are expected together.
+
+`python3 Tests/live-check.py` compares the installed reading with the battery registry at the same timestamp. Exit 0 requires three independent single-sample matches. Exit 1 indicates an error or a confirmed discrepancy. Exit 2 means the result is inconclusive, including matching 0.2.4 readings whose sample count is unknown. Averages cannot establish an exact match.
+
+Both tools accept `--app` and understand the 0.2.4 text output. They run the selected app's status command. Use a trusted installation. Neither tool can measure when the pixels actually change on screen.
+
 ## Repeat the measurement
 
 Open Wattcher normally and place one widget. Leave the Mac awake, on the same power source and with the same widget configuration. Run the following from the repository root.
@@ -28,6 +36,7 @@ done
 
 For a source installation use `--app "$HOME/Applications/Wattcher.app"`. If there is only one copy in the two Applications folders, you can omit the path. The [sampler](../Tests/performance.py) checks placement outside the timed interval, then reports counters sampled every five seconds.
 
-- Discard runs with `partial_process_coverage` set to true, a different widget count, unknown placement or a power source change. Compare the median for each metric under matching conditions.
+- Check `issues` before using the numbers. Exit 0 means the configured checks passed. Exit 1 indicates an observed reload failure. Exit 2 means the evidence is incomplete or conditions changed. Compare medians only for runs with continuous process coverage, the same power source and confirmed placement. `--skip-placement` skips the status probes and cannot establish equal placement.
+- A paired reload matches a measured helper request with a system log event within one second. This estimates service response time. Missing or ambiguous logs can make the check inconclusive.
 - Measure widget removal separately. Use `--widget-optional` for that workload and check the widget count and observed roles. An extension can stay resident after removal.
 - Keep raw reports private. The JSON includes local paths, timestamps and process IDs. Share aggregate values, Mac model, macOS version, app version and build only.
