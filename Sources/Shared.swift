@@ -7,6 +7,17 @@ enum Wattcher {
     static let placementHint = (group ?? kind) + ".placement"
 }
 
+extension Reading {
+    /// Validate the sensor's whole Unix seconds and physical limits independently
+    /// of freshness. Older snapshots can lack a sample count.
+    var isValidSnapshot: Bool {
+        guard let stamp = Int(exactly: date.timeIntervalSince1970), stamp > 0 else { return false }
+        return (0...1000).contains(inputW) && (0...1000).contains(usageW)
+            && (sampleCount.map { (1...10).contains($0) } ?? true)
+            && (plugged || (inputW == 0 && status != .charging))
+    }
+}
+
 /// The group holds only the latest reading. Never use the file modification date
 /// as a substitute for the time at which the hardware supplied the measurement.
 struct SnapshotStore {
@@ -23,7 +34,7 @@ struct SnapshotStore {
     func read() -> Reading? {
         guard let data = try? Data(contentsOf: url),
             let result = try? JSONDecoder().decode(Reading.self, from: data),
-            result.inputW >= 0, result.usageW >= 0
+            result.isValidSnapshot
         else { return nil }
         return result
     }
