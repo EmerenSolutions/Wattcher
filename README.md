@@ -1,14 +1,14 @@
 # Wattcher
 
-[![Offline checks](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml) [![Latest beta](https://img.shields.io/github/v/release/EmerenSolutions/Wattcher?include_prereleases&label=beta)](https://github.com/EmerenSolutions/Wattcher/releases)
+[![Offline checks](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/EmerenSolutions/Wattcher?include_prereleases&label=release)](https://github.com/EmerenSolutions/Wattcher/releases)
 
 Wattcher shows your MacBook’s power input, power usage and charging status in a Notification Center widget.
 
-**Free forever** · [Open source (MIT)](LICENSE) · Under 1.2 MB installed
+**Free forever** · [Open source (MIT)](LICENSE) · About 1.2 MB installed
 
 **Light on CPU.** Wattcher pauses power sampling during sleep and when WidgetKit reports no Wattcher widgets.
 
-**[Download Wattcher 0.2.4 beta (ZIP)](https://github.com/EmerenSolutions/Wattcher/releases/download/v0.2.4/Wattcher-0.2.4-arm64.zip)** · [Release notes and SHA-256 checksum](https://github.com/EmerenSolutions/Wattcher/releases/tag/v0.2.4)
+**[Download Wattcher](https://github.com/EmerenSolutions/Wattcher/releases)** · Choose the latest release and download the arm64 ZIP. The SHA-256 checksum is listed alongside it.
 
 For Apple silicon MacBooks with macOS 14 or later. Signed with Developer ID and notarized by Apple.
 
@@ -16,9 +16,9 @@ For Apple silicon MacBooks with macOS 14 or later. Signed with Developer ID and 
 
 *The preview uses fixed example readings.*
 
-## Install the beta
+## Install Wattcher
 
-1. [Download the ZIP](https://github.com/EmerenSolutions/Wattcher/releases/download/v0.2.4/Wattcher-0.2.4-arm64.zip) and double-click it to extract Wattcher.
+1. [Download the ZIP](https://github.com/EmerenSolutions/Wattcher/releases) and double-click it to extract Wattcher.
 2. If you already have Wattcher running, quit it in Activity Monitor. Keep only one installed copy.
 3. Drag **Wattcher** into **Applications** and open it once.
 
@@ -63,7 +63,7 @@ Run this command to check login registration, the last reading and the widget co
 /Applications/Wattcher.app/Contents/MacOS/Wattcher --status
 ```
 
-For a source installation, use `~/Applications` instead of `/Applications`. Builds from the current source also support `--status --json` for [structured diagnostics](Docs/Performance.md#diagnostics). The 0.2.4 download prints text.
+For a source installation, use `~/Applications` instead of `/Applications`. Wattcher 1.0.0 supports `--status --json` for [structured diagnostics](Docs/Performance.md#diagnostics).
 
 After you remove the last widget, Wattcher clears its reading and stops sampling when WidgetKit reports zero. On macOS 27.3 we saw removed widgets stay registered until Notification Center restarted. [How to check](Docs/Performance.md#widget-removal).
 
