@@ -8,16 +8,19 @@ struct SensorTests {
         let now = Date(timeIntervalSince1970: TimeInterval(stamp))
         var properties: [String: Any] = [
             "UpdateTime": stamp, "ExternalConnected": true,
-            "PowerTelemetryData": ["SystemPowerIn": 64_750, "SystemLoad": 12_250, "BatteryPower": 52_500]
+            "PowerTelemetryData": ["SystemPowerIn": 64_750, "SystemLoad": 12_250, "BatteryPower": 52_500],
         ]
         var loads = 0
         func read(at date: Date, missing: String? = nil, failed: Bool = false) -> PowerSample? {
-            sensor.readSnapshot(now: date, property: { key in
-                key == missing ? nil : properties[key]
-            }, snapshot: {
-                loads += 1
-                return failed ? nil : properties as NSDictionary
-            })
+            sensor.readSnapshot(
+                now: date,
+                property: { key in
+                    key == missing ? nil : properties[key]
+                },
+                snapshot: {
+                    loads += 1
+                    return failed ? nil : properties as NSDictionary
+                })
         }
 
         precondition(read(at: now)?.date == now)
@@ -42,16 +45,18 @@ struct SensorTests {
         precondition(loads == 7)
         sensor.invalidate()
         precondition(read(at: later)?.date == later)
-        precondition(read(at: now) == nil) // A clock reversal invalidates the cache.
+        precondition(read(at: now) == nil)  // A clock reversal invalidates the cache.
         precondition(loads == 9 && sensor.fullReadCount == loads && sensor.cacheHitCount == 1)
     }
 
     static func main() {
         testCache()
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        func decode(input: Any? = 64_750, usage: Any? = 12_250,
-                    battery: Any? = 52_500, plugged: Any? = true,
-                    updated: Any? = 1_799_999_947) -> PowerSample? {
+        func decode(
+            input: Any? = 64_750, usage: Any? = 12_250,
+            battery: Any? = 52_500, plugged: Any? = true,
+            updated: Any? = 1_799_999_947
+        ) -> PowerSample? {
             let telemetry = NSMutableDictionary()
             telemetry["SystemPowerIn"] = input
             telemetry["SystemLoad"] = usage

@@ -7,8 +7,8 @@ enum Wattcher {
     static let placementHint = (group ?? kind) + ".placement"
 }
 
-// The group holds only the latest reading. Never use the file modification date
-// as a substitute for the time at which the hardware supplied the measurement.
+/// The group holds only the latest reading. Never use the file modification date
+/// as a substitute for the time at which the hardware supplied the measurement.
 struct SnapshotStore {
     let url: URL
 
@@ -20,8 +20,9 @@ struct SnapshotStore {
 
     func read() -> Reading? {
         guard let data = try? Data(contentsOf: url),
-              let result = try? JSONDecoder().decode(Reading.self, from: data),
-              result.inputW >= 0, result.usageW >= 0 else { return nil }
+            let result = try? JSONDecoder().decode(Reading.self, from: data),
+            result.inputW >= 0, result.usageW >= 0
+        else { return nil }
         return result
     }
 
@@ -35,6 +36,7 @@ struct PowerFrame: Equatable {
     let reading: Reading?
     let showAge: Bool
 
+    /// Age and expire readings from the hardware timestamp even when WidgetKit delays a reload.
     static func schedule(_ reading: Reading?, now: Date) -> [PowerFrame] {
         guard let reading, Freshness.isValid(reading, at: now) else {
             return [PowerFrame(date: now, reading: nil, showAge: false)]

@@ -39,7 +39,9 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
         default: print("Login item unavailable")
         }
         if let value = SnapshotStore.shared()?.read() {
-            print("Source age \(Int(-value.date.timeIntervalSinceNow))s, \(value.status.rawValue), input \(value.inputW) W, usage \(value.usageW) W")
+            print(
+                "Source age \(Int(-value.date.timeIntervalSinceNow))s, \(value.status.rawValue), input \(value.inputW) W, usage \(value.usageW) W"
+            )
         } else {
             print("No shared reading")
         }
@@ -51,26 +53,32 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
             }
             exit(0)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { print("Widget query timed out"); exit(1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            print("Widget query timed out"); exit(1)
+        }
         RunLoop.main.run()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let status = SMAppService.mainApp.status
         if status == .notRegistered || status == .notFound {
-            do { try SMAppService.mainApp.register() }
-            catch { logger.error("Login registration failed: \(error.localizedDescription, privacy: .public)") }
+            do { try SMAppService.mainApp.register() } catch {
+                logger.error("Login registration failed: \(error.localizedDescription, privacy: .public)")
+            }
         }
         let events = NSWorkspace.shared.notificationCenter
         events.addObserver(self, selector: #selector(sleeping), name: NSWorkspace.willSleepNotification, object: nil)
         events.addObserver(self, selector: #selector(waking), name: NSWorkspace.didWakeNotification, object: nil)
         // A newly placed widget can ask us to recheck immediately. This hint
         // never enables the sensor itself. WidgetKit remains authoritative.
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
-            Unmanaged.passUnretained(self).toOpaque(), { _, _, _, _, _ in
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            { _, _, _, _, _ in
                 DispatchQueue.main.async {
                     guard let app = NSApplication.shared.delegate as? WattcherApp,
-                          !app.monitor.active, !app.monitor.asleep else { return }
+                        !app.monitor.active, !app.monitor.asleep
+                    else { return }
                     let now = ProcessInfo.processInfo.systemUptime
                     guard now - app.lastHint >= 2 else { return }
                     app.lastHint = now
@@ -123,8 +131,9 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
 
     private func clearSnapshot() {
         store = store ?? SnapshotStore.shared()
-        do { try store?.write(nil) }
-        catch { logger.error("Could not clear previous reading: \(error.localizedDescription, privacy: .public)") }
+        do { try store?.write(nil) } catch {
+            logger.error("Could not clear previous reading: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func pauseSampling() {
@@ -145,7 +154,9 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
         let sample = sensor.read()
         let now = Date()
         if sensor.fullReadCount != previousCount, sample != nil {
-            logger.info("New snapshot via \(trigger.rawValue, privacy: .public), full reads \(self.sensor.fullReadCount), cache hits \(self.sensor.cacheHitCount)")
+            logger.info(
+                "New snapshot via \(trigger.rawValue, privacy: .public), full reads \(self.sensor.fullReadCount), cache hits \(self.sensor.cacheHitCount)"
+            )
         }
         publish(sampler.accept(sample, at: now), now: now)
     }

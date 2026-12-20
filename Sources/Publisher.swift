@@ -42,8 +42,9 @@ struct Publication {
         // At launch the first sample may already be nearly a minute old.
         // Check both the time since our request and the advance in source time.
         if !changed, let requestedAt, let requestedSource, let last,
-           (0..<Self.normalInterval).contains(now.timeIntervalSince(requestedAt)),
-           (0..<Self.normalInterval).contains(last.date.timeIntervalSince(requestedSource)) {
+            (0..<Self.normalInterval).contains(now.timeIntervalSince(requestedAt)),
+            (0..<Self.normalInterval).contains(last.date.timeIntervalSince(requestedSource))
+        {
             // The existing poll or notification can release a saved update early.
             guard earlyRefreshAvailable, now.timeIntervalSince(requestedAt) >= Self.earlyInterval else {
                 return false

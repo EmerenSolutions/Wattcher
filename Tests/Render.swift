@@ -11,8 +11,11 @@ struct Render {
             (Reading(date: now, inputW: 0, usageW: 18, status: .draining, plugged: false), false),
             (Reading(date: now, inputW: 12, usageW: 12, status: .idle, plugged: true), false),
             (Reading(date: now, inputW: 96, usageW: 113, status: .draining, plugged: true), false),
-            (Reading(date: now.addingTimeInterval(-120), inputW: 118, usageW: 103, status: .charging, plugged: true), true),
-            (nil, false)
+            (
+                Reading(date: now.addingTimeInterval(-120), inputW: 118, usageW: 103, status: .charging, plugged: true),
+                true
+            ),
+            (nil, false),
         ]
         let size = CGFloat(Double(CommandLine.arguments.dropFirst(2).first ?? "") ?? 155)
         let view = VStack(spacing: 12) {

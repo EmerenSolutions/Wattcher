@@ -31,11 +31,12 @@ final class PowerMonitor {
             // The callback borrows self. Invalidate the source on this same
             // run loop before releasing the monitor.
             let context = Unmanaged.passUnretained(self).toOpaque()
-            source = IOPSNotificationCreateRunLoopSource({ pointer in
-                guard let pointer else { return }
-                let monitor = Unmanaged<PowerMonitor>.fromOpaque(pointer).takeUnretainedValue()
-                MainActor.assumeIsolated { monitor.receive() }
-            }, context)?.takeRetainedValue()
+            source = IOPSNotificationCreateRunLoopSource(
+                { pointer in
+                    guard let pointer else { return }
+                    let monitor = Unmanaged<PowerMonitor>.fromOpaque(pointer).takeUnretainedValue()
+                    MainActor.assumeIsolated { monitor.receive() }
+                }, context)?.takeRetainedValue()
             if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
 
             // Check for missed updates every five seconds. Without a listener,

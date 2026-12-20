@@ -11,8 +11,11 @@ struct Provider: TimelineProvider {
 
     func placeholder(in context: Context) -> PowerFrame {
         let now = Date()
-        return PowerFrame(date: now, reading: Reading(date: now, inputW: 65, usageW: 24,
-                                                      status: .charging, plugged: true), showAge: false)
+        return PowerFrame(
+            date: now,
+            reading: Reading(
+                date: now, inputW: 65, usageW: 24,
+                status: .charging, plugged: true), showAge: false)
     }
 
     func getSnapshot(in context: Context, completion: @escaping @Sendable (PowerFrame) -> Void) {
@@ -28,7 +31,8 @@ struct Provider: TimelineProvider {
         // A first placement can precede the helper's periodic placement check.
         // Browsing previews should leave the sensor paused.
         if !context.isPreview && value == nil {
-            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationCenterPostNotification(
+                CFNotificationCenterGetDarwinNotifyCenter(),
                 CFNotificationName(Wattcher.placementHint as CFString), nil, nil, true)
         }
         let age = value.map { Int(now.timeIntervalSince($0.date)) } ?? -1

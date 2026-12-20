@@ -4,10 +4,11 @@ import WidgetKit
 struct WattcherBackground: View {
     @Environment(\.colorScheme) var scheme
     var body: some View {
-        LinearGradient(colors: scheme == .dark
-                       ? [Color(red: 0.15, green: 0.17, blue: 0.19), Color(white: 0.095)]
-                       : [Color(white: 1), Color(red: 0.94, green: 0.96, blue: 0.97)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(
+            colors: scheme == .dark
+                ? [Color(red: 0.15, green: 0.17, blue: 0.19), Color(white: 0.095)]
+                : [Color(white: 1), Color(red: 0.94, green: 0.96, blue: 0.97)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 

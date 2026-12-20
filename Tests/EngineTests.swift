@@ -27,15 +27,19 @@ struct EngineTests {
         var window = PowerWindow()
         let fixture = sample(0, input: 64_750, usage: 12_250, battery: 52_500)
         let reading = window.add(fixture)
-        precondition(reading == Reading(
-            date: fixture.date, inputW: 65, usageW: 12, status: .charging, plugged: true
-        ))
+        precondition(
+            reading
+                == Reading(
+                    date: fixture.date, inputW: 65, usageW: 12, status: .charging, plugged: true
+                ))
         let encoded = try JSONEncoder().encode(reading)
         let decoded = try JSONDecoder().decode(Reading.self, from: encoded)
         precondition(decoded == reading)
 
-        for (battery, expected) in [(-501, "DRAINING"), (-500, "IDLE"), (0, "IDLE"),
-                                    (500, "IDLE"), (501, "CHARGING")] {
+        for (battery, expected) in [
+            (-501, "DRAINING"), (-500, "IDLE"), (0, "IDLE"),
+            (500, "IDLE"), (501, "CHARGING"),
+        ] {
             window.reset()
             let result = window.add(sample(1, input: 4_499, usage: 4_500, battery: battery))
             precondition(result.inputW == 4 && result.usageW == 5)

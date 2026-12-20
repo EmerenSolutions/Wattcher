@@ -88,6 +88,8 @@ SIGN_IDENTITY="YOUR_CERTIFICATE_SHA1" ./install.sh
 
 ## Development
 
+Run `./Tools/quality.sh setup` once to download and verify SwiftLint. Use `./Tools/quality.sh` to check style and `./Tools/quality.sh format` to apply the Swift formatter. Run `./test.sh` for offline tests. See [AGENTS.md](AGENTS.md) for engineering and release guidance.
+
 Run `./test.sh` for fixture and integration tests, Swift type checks and rendering checks. These tests run without a signing certificate or an installed copy of Wattcher.
 
 - `./test.sh --live --timers` also checks the hardware sensor and exercises the fallback timer.

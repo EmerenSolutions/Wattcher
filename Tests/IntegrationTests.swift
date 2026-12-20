@@ -8,8 +8,9 @@ struct IntegrationTests {
         var publication = Publication()
         var writes = 0
         func poll(_ time: Double, source: Double, plugged: Bool = true) -> Bool {
-            let reading = Reading(date: at(source), inputW: plugged ? 15 : 0, usageW: 20,
-                                  status: .draining, plugged: plugged)
+            let reading = Reading(
+                date: at(source), inputW: plugged ? 15 : 0, usageW: 20,
+                status: .draining, plugged: plugged)
             return publication.publish(reading, now: at(time)) { _ in writes += 1 }
         }
 
@@ -35,7 +36,7 @@ struct IntegrationTests {
         precondition(!poll(180, source: 180))
         precondition(!poll(194.99, source: 180))
         precondition(poll(195, source: 180))
-        precondition(!poll(400, source: 180)) // No update pending.
+        precondition(!poll(400, source: 180))  // No update pending.
         precondition(poll(405, source: 405))
         precondition(poll(420, source: 420))
 
@@ -96,8 +97,9 @@ struct IntegrationTests {
         let store = SnapshotStore(url: directory.appendingPathComponent("current.json"))
         let now = Date(timeIntervalSinceReferenceDate: 25_000)
         func reading(_ seconds: TimeInterval, _ status: ChargeStatus = .charging, _ plugged: Bool = true) -> Reading {
-            Reading(date: now.addingTimeInterval(seconds), inputW: plugged ? 23 : 0,
-                    usageW: status == .charging ? 11 : 29, status: status, plugged: plugged)
+            Reading(
+                date: now.addingTimeInterval(seconds), inputW: plugged ? 23 : 0,
+                usageW: status == .charging ? 11 : 29, status: status, plugged: plugged)
         }
         let current = reading(0)
         precondition(store.read() == nil)
@@ -153,7 +155,8 @@ struct IntegrationTests {
         precondition(sampler.asleep && sampler.accept(sample, at: now) == nil)
         sampler.wake(at: now.addingTimeInterval(10.5))
         precondition(!sampler.asleep && sampler.accept(sample, at: now.addingTimeInterval(11)) == nil)
-        let fresh = PowerSample(date: now.addingTimeInterval(10), inputMW: 0, usageMW: 29000, batteryMW: -29000, plugged: false)
+        let fresh = PowerSample(
+            date: now.addingTimeInterval(10), inputMW: 0, usageMW: 29000, batteryMW: -29000, plugged: false)
         precondition(sampler.accept(fresh, at: now.addingTimeInterval(11)) == reading(10, .draining, false))
         precondition(sampler.accept(nil, at: now.addingTimeInterval(12)) == nil)
         precondition(sampler.accept(fresh, at: now.addingTimeInterval(310)) == nil)

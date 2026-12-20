@@ -39,7 +39,7 @@ struct PowerWindow {
             if sample.plugged != previous.plugged || elapsed < 0 || elapsed >= 2 {
                 reset()
             } else if elapsed == 0 {
-                samples.removeLast() // A cached measurement gets only one vote.
+                samples.removeLast()  // A cached measurement gets only one vote.
             }
         }
 
