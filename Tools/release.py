@@ -14,6 +14,7 @@ from verify_bundle import APP_ID, ROOT, plist, require, verify
 
 ARCHIVE = "Wattcher.xcarchive"
 APP = "Wattcher.app"
+RELEASES = Path.home() / "Library/Developer/Wattcher/Releases"
 
 
 def run(*args, **kwargs):
@@ -24,12 +25,33 @@ def revision():
     return sub.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 
 
+def candidate_folder():
+    require(not sub.check_output(["git", "status", "--porcelain", "--untracked-files=all"], cwd=ROOT),
+            "Prepare and submit from a clean checkout")
+    version = plist(ROOT / "Resources/Info.plist")["CFBundleShortVersionString"]
+    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Expected MAJOR.MINOR.PATCH")
+    tag = "v" + version
+    require(not sub.check_output(["git", "tag", "--list", tag], cwd=ROOT), f"Local tag {tag} already exists")
+    remote = sub.check_output(["git", "ls-remote", "--refs", "--tags", "origin", "refs/tags/" + tag], cwd=ROOT)
+    require(not remote, f"Remote tag {tag} already exists")
+    return RELEASES / version
+
+
 def prepare(team, last_build):
     require(re.fullmatch(r"[A-Z0-9]{10}", team), "Expected a ten-character team ID")
     require(0 <= last_build < 999999999, "Invalid previous build number")
-    require(not sub.check_output(["git", "status", "--porcelain"], cwd=ROOT),
-            "Prepare releases from a clean checkout")
     commit = revision()
+    folder = candidate_folder()
+    # Reserve the version before any signing. All worktrees share this directory.
+    try:
+        folder.mkdir(parents=True, mode=0o700)
+    except FileExistsError:
+        raise SystemExit(f"Release workspace already exists. Inspect {folder} before continuing.")
+    build_archive(folder, commit, team, last_build)
+    print(folder)
+
+
+def build_archive(folder, commit, team, last_build):
     counter = ROOT / "build-number.txt"
     if counter.is_file():
         last_build = max(last_build, int(counter.read_text()))
@@ -46,7 +68,6 @@ def prepare(team, last_build):
     verify(app, "development", team, build)
     identity = sub.run(["codesign", "-dv", "--verbose=4", app], check=True, capture_output=True, text=True).stderr
     authority = next(line.split("=", 1)[1] for line in identity.splitlines() if line.startswith("Authority="))
-    folder = Path(tempfile.mkdtemp(prefix="publish.", dir=app.parent.parent))
     archive = folder / ARCHIVE
     products = archive / "Products/Applications"
     products.mkdir(parents=True)
@@ -62,7 +83,6 @@ def prepare(team, last_build):
     (folder / "upload.plist").write_bytes(plistlib.dumps(options))
     (folder / "commit").write_text(commit)
     print(f"Prepared {commit}, version {info['CFBundleShortVersionString']}, build {build}", file=sys.stderr)
-    print(folder)
 
 
 def checksum(archive):
@@ -92,6 +112,8 @@ def process(folder, submit):
     team, build = props["Team"], props["CFBundleVersion"]
     marker = folder / "submission-started"
     if submit:
+        require(folder == candidate_folder().resolve() and folder.name == props["CFBundleShortVersionString"],
+                "Submit only the original workspace for the current version")
         verify(archive / "Products/Applications" / APP, "development", team, build)
         # Keep the marker even after an interrupted command. The upload may have reached Apple.
         require(not marker.exists(), "Submission already attempted. Check the original archive with finish.")

@@ -23,5 +23,7 @@ jobs:
           ./Tools/quality.sh
       - name: Run offline tests
         run: ./test.sh
+      - name: Test release workspace and submission guards offline
+        run: python3 Tools/test_release.py
       - name: Assemble and verify host and widget without credentials
         run: ./Tools/test-packaging.sh

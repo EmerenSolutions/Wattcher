@@ -5,7 +5,7 @@
 Use a clean checkout of the reviewed commit on an Apple silicon Mac with Xcode, Python 3 and the existing Apple Development identity. Xcode must already have access to the matching team's Developer ID signing and notarization. If several development identities are available, set `SIGN_IDENTITY` as described in the [README](README.md#install-from-source).
 
 1. Confirm the next version in `Resources/Info.plist`. Check the existing tags and GitHub Releases. Never move a published tag or submit an existing release again.
-2. Run `./Tools/quality.sh`, `./test.sh` and `./Tools/test-packaging.sh`. The packaging test builds the real host and extension twice in parallel using an isolated counter and ad hoc signatures. Its outputs are disposable. No developer credentials are needed in CI.
+2. Run `./Tools/quality.sh`, `./test.sh`, `python3 Tools/test_release.py` and `./Tools/test-packaging.sh`. The release test simulates Git and Xcode without any network requests. The packaging test builds the real host and extension twice in parallel using an isolated counter and ad hoc signatures. Its outputs are disposable. No developer credentials are needed in CI.
 3. On the test Mac, check both widget sizes, stale data, sleep and wake, and removal of the final widget. Compare performance with the previous build. For feature and major releases, record the independent review and resolved findings on the PR. See [AGENTS.md](AGENTS.md).
 4. Confirm the target commit passed CI and keep that checkout unchanged through packaging. Record the version, commit, prior build number, test results and release notes.
 
@@ -18,7 +18,11 @@ DIR=$(python3 Tools/release.py prepare "$TEAM_ID" --last-build "$LAST_BUILD")
 printf '%s\n' "$DIR"
 ```
 
-Preparation builds a Git archive of HEAD and creates an Xcode archive locally. Save the printed directory and build number. The archive, export options and submission records must remain private. Preparing does not upload anything.
+Both `prepare` and `submit` require a clean checkout and check for the version tag locally and on `origin`. Remote access is required. Create the tag only after notarization and verification.
+
+Preparation reserves `~/Library/Developer/Wattcher/Releases/<version>` before building. All checkouts on this user account share one workspace per version. The tool builds committed source and creates an Xcode archive locally. Save the printed directory and build number. The archive, export options and submission records must remain private. Preparing does not upload anything.
+
+If preparation fails, inspect the existing directory. If no submission has ever started and you need a fresh candidate, move the incomplete workspace aside before preparing again. Preserve any workspace containing `submission-started`.
 
 Run the following command **once** when authorized to submit to Apple. Xcode uses automatic Developer ID signing and retains the version and build number.
 
@@ -42,4 +46,4 @@ Only the verified ZIP and matching SHA-256 file in `$DIR/assets` belong on GitHu
 python3 Tools/release.py verify "$ZIP" "$TEAM_ID" "$BUILD"
 ```
 
-Compare the downloaded checksum with the local release copy. Confirm the README points to the correct asset and the documented installed size still holds.
+Verification of a published ZIP works from a checkout with the same app version and license, even when the version already has a tag. Compare the downloaded checksum with the local release copy. Confirm the README points to the correct asset and the documented installed size still holds.
