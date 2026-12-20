@@ -155,10 +155,17 @@ struct IntegrationTests {
         precondition(sampler.asleep && sampler.accept(sample, at: now) == nil)
         sampler.wake(at: now.addingTimeInterval(10.5))
         precondition(!sampler.asleep && sampler.accept(sample, at: now.addingTimeInterval(11)) == nil)
+        // A placement failure can pause and resume sampling before the registry updates.
+        sampler.resetWindow()
+        precondition(sampler.accept(sample, at: now.addingTimeInterval(12)) == nil)
         let fresh = PowerSample(
             date: now.addingTimeInterval(10), inputMW: 0, usageMW: 29000, batteryMW: -29000, plugged: false)
-        precondition(sampler.accept(fresh, at: now.addingTimeInterval(11)) == reading(10, .draining, false))
-        precondition(sampler.accept(nil, at: now.addingTimeInterval(12)) == nil)
+        precondition(sampler.accept(fresh, at: now.addingTimeInterval(13)) == reading(10, .draining, false))
+        sampler.resetWindow()
+        let next = PowerSample(
+            date: now.addingTimeInterval(11), inputMW: 0, usageMW: 17000, batteryMW: -17000, plugged: false)
+        precondition(sampler.accept(next, at: now.addingTimeInterval(14))?.usageW == 17)
+        precondition(sampler.accept(nil, at: now.addingTimeInterval(15)) == nil)
         precondition(sampler.accept(fresh, at: now.addingTimeInterval(310)) == nil)
         print("Publication, storage, sleep, wake and timeline tests passed")
     }

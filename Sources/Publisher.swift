@@ -70,6 +70,12 @@ struct Sampler {
     private var earliest: Date?
     private(set) var asleep = false
 
+    /// Dropping the averaging window during a placement outage must preserve
+    /// the wake cutoff until the first fresh measurement arrives.
+    mutating func resetWindow() {
+        window.reset()
+    }
+
     mutating func sleep() {
         asleep = true
         window.reset()
