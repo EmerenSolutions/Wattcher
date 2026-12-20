@@ -10,7 +10,7 @@ struct IntegrationTests {
         func poll(_ time: Double, source: Double, plugged: Bool = true) -> Bool {
             let reading = Reading(
                 date: at(source), inputW: plugged ? 15 : 0, usageW: 20,
-                status: .draining, plugged: plugged)
+                status: .draining, plugged: plugged, sampleCount: 1)
             return publication.publish(reading, now: at(time)) { _ in writes += 1 }
         }
 
@@ -99,7 +99,7 @@ struct IntegrationTests {
         func reading(_ seconds: TimeInterval, _ status: ChargeStatus = .charging, _ plugged: Bool = true) -> Reading {
             Reading(
                 date: now.addingTimeInterval(seconds), inputW: plugged ? 23 : 0,
-                usageW: status == .charging ? 11 : 29, status: status, plugged: plugged)
+                usageW: status == .charging ? 11 : 29, status: status, plugged: plugged, sampleCount: 1)
         }
         let current = reading(0)
         precondition(store.read() == nil)

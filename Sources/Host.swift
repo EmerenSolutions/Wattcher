@@ -39,8 +39,9 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
         default: print("Login item unavailable")
         }
         if let value = SnapshotStore.shared()?.read() {
+            let samples = value.sampleCount.map { ", samples \($0)" } ?? ""
             print(
-                "Source age \(Int(-value.date.timeIntervalSinceNow))s, \(value.status.rawValue), input \(value.inputW) W, usage \(value.usageW) W"
+                "Source age \(Int(-value.date.timeIntervalSinceNow))s, \(value.status.rawValue), input \(value.inputW) W, usage \(value.usageW) W\(samples)"
             )
         } else {
             print("No shared reading")
