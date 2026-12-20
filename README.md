@@ -6,7 +6,7 @@ Wattcher shows your MacBook’s power input, power usage and charging status in 
 
 **Free forever** · [Open source (MIT)](LICENSE) · Under 1.2 MB installed
 
-**Light on CPU.** Wattcher pauses power sampling while your Mac sleeps and when it detects that you’ve removed the last widget.
+**Light on CPU.** Wattcher pauses power sampling during sleep and when WidgetKit reports no Wattcher widgets.
 
 **[Download Wattcher 0.2.4 beta (ZIP)](https://github.com/EmerenSolutions/Wattcher/releases/download/v0.2.4/Wattcher-0.2.4-arm64.zip)** · [Release notes and SHA-256 checksum](https://github.com/EmerenSolutions/Wattcher/releases/tag/v0.2.4)
 
@@ -51,19 +51,21 @@ Status comes from the battery's own unrounded power reading. A plug beside **DRA
 | Other Apple silicon MacBooks with macOS 14 or later | Supported target. Battery telemetry and update frequency can vary |
 | Intel Macs and desktop Macs | Unsupported |
 
-The background app listens for power changes and normally checks for missed updates every five seconds. It pauses sampling during sleep and after detecting removal of the last widget.
+The background app listens for power changes and normally checks for missed updates every five seconds. It checks for widgets about every 30 seconds.
 
 Wattcher reads `SystemPowerIn`, `SystemLoad` and `BatteryPower` from `AppleSmartBattery` through IOKit. Availability and timing vary by model and macOS version. Some Macs report only once a minute. Wattcher averages up to ten seconds of consecutive samples and ignores duplicates.
 
 WidgetKit controls when changes appear. Opening Notification Center doesn't force a refresh. Wattcher schedules the reading's age to appear after one minute and **UNAVAILABLE** after five minutes. macOS can delay either update.
 
-Run this command to check login registration, the last reading and the widget count.
+Run this command to check login registration, the last reading and the widget count reported by WidgetKit.
 
 ```sh
 /Applications/Wattcher.app/Contents/MacOS/Wattcher --status
 ```
 
 For a source installation, use `~/Applications` instead of `/Applications`. Builds from the current source also support `--status --json` for [structured diagnostics](Docs/Performance.md#diagnostics). The 0.2.4 download prints text.
+
+After you remove the last widget, Wattcher clears its reading and stops sampling when WidgetKit reports zero. On macOS 27.3 we saw removed widgets stay registered until Notification Center restarted. [How to check](Docs/Performance.md#widget-removal).
 
 ## Privacy and removal
 

@@ -250,6 +250,52 @@ class InstallationTests(unittest.TestCase):
         self.assertEqual(result["issues"], [])
         self.assertEqual(performance.exit_code(result), 0)
 
+    def test_expect_idle_rejects_live_reload_even_with_a_valid_performance_sample(self):
+        self.install_fixture(self.user)
+        both = {HELPER_ID: performance.Usage(), WIDGET_ID: performance.Usage()}
+        settings = dict(probes=[Status(version=1, placed_widgets=1, reading={"date": 998})] * 2,
+                        batches=[both, both], events=dict(evidence="observed", requests=1, paired_within_1s=1),
+                        battery=[dict(UpdateTime=t, ExternalConnected=False) for t in (998, 1001)])
+        self.assertEqual(self.run_audit(widget_optional=True, **settings)["issues"], [])
+        result = self.run_audit(expect_idle=True, **settings)
+        self.assertIn("widgetStillReported", result["issues"])
+        self.assertEqual(performance.exit_code(result), 2)
+
+    def test_expect_idle_requires_confirmed_clear_and_sensor_advance(self):
+        self.install_fixture(self.user)
+        cleared = Status(version=1, placed_widgets=0)
+        pending = Status(version=1, placed_widgets=0, reading={"date": 998})
+        battery = [dict(UpdateTime=t, ExternalConnected=False) for t in (998, 1001)]
+        for probes, samples, reason in [
+                ([cleared, cleared], battery, None),
+                ([pending, cleared], battery, "readingNotCleared"),
+                ([cleared, pending], battery, "readingNotCleared"),
+                ([cleared, Status(version=0, placed_widgets=0)], battery, "clearUnverified"),
+                ([cleared, Status(errors=("statusTimeout",))], battery, "statusProbeFailed"),
+                ([cleared, cleared], [battery[0]] * 2, "noSensorUpdate"),
+                ([cleared, cleared], [battery[0], dict(UpdateTime=999, ExternalConnected=False)], "noSensorUpdate")]:
+            with self.subTest(reason=reason, probes=probes):
+                result = self.run_audit(probes=probes, battery=samples, expect_idle=True)
+                self.assertEqual(performance.exit_code(result), 2 if reason else 0)
+                if reason:
+                    self.assertIn(reason, result["issues"])
+        result = self.run_audit(probes=[cleared, cleared], battery=battery, expect_idle=True,
+                                events=dict(evidence="observed", requests=1, paired_within_1s=1))
+        self.assertIn("unexpectedReloadRequest", result["issues"])
+        with self.assertRaisesRegex(ValueError, "placement"):
+            self.run_audit(expect_idle=True, skip_placement=True)
+
+    def test_expect_idle_rejects_helper_writes_even_when_both_probes_are_clear(self):
+        self.install_fixture(self.user)
+        initial = {HELPER_ID: performance.Usage()}
+        for counter in ("written", "logical"):
+            final = {HELPER_ID: performance.Usage(**{counter: 4096})}
+            result = self.run_audit(probes=[Status(version=1, placed_widgets=0)] * 2,
+                                    battery=[dict(UpdateTime=t, ExternalConnected=False) for t in (998, 1001)],
+                                    batches=[initial, final], expect_idle=True)
+            self.assertIn("helperWritesDuringIdle", result["issues"])
+            self.assertEqual(performance.exit_code(result), 2)
+
     def test_idle_audit_distinguishes_helper_requests_from_system_reloads(self):
         self.install_fixture(self.user)
         battery = [dict(UpdateTime=998, ExternalConnected=False)] * 2

@@ -52,5 +52,21 @@ For a source installation use `--app "$HOME/Applications/Wattcher.app"`. If ther
 
 - Check `issues` before using the numbers. Exit 0 means the configured checks passed. Exit 1 indicates an observed reload failure. Exit 2 means the evidence is incomplete or conditions changed. Compare medians only for runs with continuous process coverage, the same power source and confirmed placement. `--skip-placement` skips the status probes and cannot establish equal placement.
 - A paired reload matches a measured helper request with a system log event within one second. This estimates service response time. Missing or ambiguous logs can make the check inconclusive.
-- Measure widget removal separately. Use `--widget-optional` for that workload and check the widget count and observed roles. An extension can stay resident after removal.
+- Use `--widget-optional` for either active or idle measurements. It can pass with a placed widget. Use the stricter check below for removal.
 - Keep raw reports private. The JSON includes local paths, timestamps and process IDs. Share aggregate values, Mac model, macOS version, app version and build only.
+
+## Widget removal
+
+[WidgetCenter](https://developer.apple.com/documentation/widgetkit/widgetcenter) reports configured widgets. The diagnostic field `placedWidgets` counts matching configurations. It cannot verify which widgets are visible.
+
+1. With the candidate running and showing fresh readings, remove the last Wattcher widget from Notification Center and the desktop. Leave the Mac awake. Wait about 35 seconds for the helper's next placement check.
+2. Run the following from the repository root with a source build that supports JSON status.
+
+   ```sh
+   python3 Tests/performance.py --expect-idle --seconds 130
+   ```
+
+3. Confirm exit 0. Both probes must report zero and a cleared snapshot. The audit requires a battery update and continuous helper coverage. Helper writes or observed helper reload requests invalidate the run. The extension can remain resident. An idle interval alone cannot prove every sensor callback stopped.
+4. Add one widget back. Verify the count returns to one and the widget displays a new hardware reading without relaunching Wattcher.
+
+On macOS 27.3, Notification Center logged removal while WidgetKit kept reporting the widget. Wattcher continued sampling. If `widgetStillReported` persists with no widgets left, record the failed automatic check first. Quitting the current user's **NotificationCenter** process in Activity Monitor briefly interrupts widgets and banners. On the test Mac it relaunched, the count dropped to zero and Wattcher cleared the reading on its next check. Record a repeat after that restart as recovery, separately from automatic removal.
