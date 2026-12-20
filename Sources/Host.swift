@@ -12,6 +12,7 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
     private let sensor = PowerSensor()
     private var sampler = Sampler()
     private var publication = Publication()
+    private var removal = SnapshotClear()
     private let configurationTimer = DispatchSource.makeTimerSource(queue: .main)
     private var lastHint: TimeInterval = -.infinity
     private lazy var monitor = PowerMonitor(
@@ -98,11 +99,11 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
             let placed = try? result.get().contains { $0.kind == Wattcher.kind }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                let initial = self.monitor.placed == nil
-                self.monitor.resolve(request, placement: placed)
-                if initial && self.monitor.placed == false && self.store == nil {
-                    self.clearSnapshot()
-                }
+                // A transition from active to paused already clears the snapshot.
+                // Only an accepted absence can retry that write or clear on launch.
+                let wasActive = self.monitor.active
+                let accepted = self.monitor.resolve(request, placement: placed)
+                if accepted && placed == false && !wasActive { self.clearSnapshot() }
             }
         }
     }
@@ -119,9 +120,14 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
     }
 
     private func clearSnapshot() {
-        store = store ?? SnapshotStore.shared()
-        do { try store?.write(nil) } catch {
-            logger.error("Could not clear previous reading: \(error.localizedDescription, privacy: .public)")
+        do {
+            try removal.attempt {
+                store = store ?? SnapshotStore.shared()
+                guard let store else { throw CocoaError(.fileWriteNoPermission) }
+                try store.write(nil)
+            }
+        } catch {
+            logger.error("Could not clear the previous reading in the shared App Group")
         }
     }
 
@@ -139,6 +145,7 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
 
     private func poll(_ trigger: PowerMonitor.Trigger) {
         guard !sampler.asleep else { return }
+        if trigger == .start { removal = SnapshotClear() }
         let previousCount = sensor.fullReadCount
         let sample = sensor.read()
         let now = Date()

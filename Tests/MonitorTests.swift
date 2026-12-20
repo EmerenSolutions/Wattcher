@@ -203,9 +203,9 @@ struct MonitorTests {
         let monitor = PowerMonitor(makeSource: fakeSource, read: { events.append($0) }, stop: {})
         let older = monitor.update(placement: nil)
         let latest = monitor.update(placement: nil)
-        monitor.resolve(older, placement: true)
+        precondition(!monitor.resolve(older, placement: true))
         precondition(monitor.sampling == .reduced && monitor.placed == nil)
-        monitor.resolve(latest, placement: true)
+        precondition(monitor.resolve(latest, placement: true))
         precondition(monitor.sampling == .normal && events == [.start, .start])
         monitor.resolve(latest, placement: nil)  // A queued timeout after success has no effect.
         monitor.update(placement: nil)
@@ -218,7 +218,7 @@ struct MonitorTests {
         let beforeSleep = monitor.beginQuery()
         monitor.sleep()
         monitor.wake()
-        monitor.resolve(beforeSleep, placement: false)
+        precondition(!monitor.resolve(beforeSleep, placement: false))
         precondition(monitor.active && monitor.placed == true && events.count == 4)
         monitor.update(placement: false)
     }

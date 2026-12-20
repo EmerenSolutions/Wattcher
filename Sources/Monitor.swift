@@ -64,17 +64,19 @@ final class PowerMonitor {
 
     /// Count a timeout and its eventual error only once. A late success still
     /// matters until another query or sleep supersedes the request.
-    func resolve(_ request: Int, placement: Bool?) {
-        guard !asleep, queryID == request else { return }
+    @discardableResult
+    func resolve(_ request: Int, placement: Bool?) -> Bool {
+        guard !asleep, queryID == request else { return false }
         if let placement {
             placed = placement
             misses = 0
         } else {
-            guard timeout != nil else { return }
+            guard timeout != nil else { return false }
             misses += 1
         }
         cancelTimeout()
         reconcile()
+        return true
     }
 
     private func cancelTimeout() {

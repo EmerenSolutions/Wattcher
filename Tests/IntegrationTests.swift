@@ -2,6 +2,20 @@ import Foundation
 
 @main
 struct IntegrationTests {
+    static func checkRemoval() {
+        for failures in 0...4 {
+            var removal = SnapshotClear()
+            var attempts = 0
+            for _ in 0..<12 {
+                try? removal.attempt {
+                    attempts += 1
+                    if attempts <= failures { throw CocoaError(.fileWriteNoPermission) }
+                }
+            }
+            precondition(attempts == min(failures + 1, 3))
+        }
+    }
+
     static func checkRefreshTiming() {
         let start = Date(timeIntervalSinceReferenceDate: 25_000)
         func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
@@ -108,6 +122,7 @@ struct IntegrationTests {
     }
 
     static func main() throws {
+        checkRemoval()
         checkSleepPublication()
         checkRefreshTiming()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
