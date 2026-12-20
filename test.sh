@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+python3 -B -m unittest discover -s Tests -p 'test_*.py'
 flags=(-swift-version 6 -warnings-as-errors -O -whole-module-optimization -parse-as-library -target arm64-apple-macosx14.0)
 for suite in Engine Sensor Integration Monitor; do
     xcrun swiftc "${flags[@]}" -Xlinker -dead_strip Sources/{Engine,Sensor,Shared,Monitor,Publisher}.swift "Tests/${suite}Tests.swift" -o "$work/$suite"

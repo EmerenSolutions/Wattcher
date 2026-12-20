@@ -10,7 +10,6 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
     private var sampler = Sampler()
     private var publication = Publication()
     private let configurationTimer = DispatchSource.makeTimerSource(queue: .main)
-    private var queryID = 0
     private var lastHint: TimeInterval = -.infinity
     private lazy var monitor = PowerMonitor(
         read: { [weak self] trigger in self?.poll(trigger) },
@@ -39,8 +38,9 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
         default: print("Login item unavailable")
         }
         if let value = SnapshotStore.shared()?.read() {
+            let samples = value.sampleCount.map { ", samples \($0)" } ?? ""
             print(
-                "Source age \(Int(-value.date.timeIntervalSinceNow))s, \(value.status.rawValue), input \(value.inputW) W, usage \(value.usageW) W"
+                "Source age \(Int(-value.date.timeIntervalSinceNow))s, \(value.status.rawValue), input \(value.inputW) W, usage \(value.usageW) W\(samples)"
             )
         } else {
             print("No shared reading")
@@ -92,35 +92,25 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
         configurationTimer.resume()
     }
 
-    /// Only the latest WidgetKit query can change sampling. At launch, a timeout
-    /// allows sampling until WidgetKit can confirm whether a widget is present.
+    /// Keep checking while sampling is paused so the first successful placement
+    /// after a WidgetKit outage can resume monitoring immediately.
     private func checkPlacement() {
         guard !monitor.asleep else { return }
-        // A late reply must not undo a newer placement decision or restart sampling after sleep.
-        queryID += 1
-        let request = queryID
+        let request = monitor.beginQuery()
         WidgetCenter.shared.getCurrentConfigurations { [weak self] result in
             let placed = try? result.get().contains { $0.kind == Wattcher.kind }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.queryID == request, !self.monitor.asleep else { return }
+                guard let self else { return }
                 let initial = self.monitor.placed == nil
-                self.monitor.update(placement: placed)
-                if initial && placed == false && self.store == nil {
+                self.monitor.resolve(request, placement: placed)
+                if initial && self.monitor.placed == false && self.store == nil {
                     self.clearSnapshot()
                 }
-            }
-        }
-        // If WidgetKit is unavailable at login, avoid waiting forever.
-        if monitor.placed == nil && !monitor.active {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-                guard let self, self.queryID == request, self.monitor.placed == nil else { return }
-                self.monitor.update(placement: nil)
             }
         }
     }
 
     @objc private func sleeping() {
-        queryID += 1
         sampler.sleep()
         monitor.sleep()
     }
@@ -143,8 +133,8 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
         if sampler.asleep {
             publish(nil, now: Date())
         } else {
-            // Removing a widget should never request another timeline.
-            sampler = Sampler()
+            // Removal and extended placement failures both pause without requesting a timeline.
+            sampler.resetWindow()
             clearSnapshot()
         }
         publication.finishPause(asleep: sampler.asleep)
