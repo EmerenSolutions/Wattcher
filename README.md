@@ -1,6 +1,10 @@
 # Wattcher
 
-Wattcher is a free, tiny open-source macOS widget that shows your MacBook’s power input, power usage and charging status in Notification Center. The widget and background app together take up **less than 2 MB** installed.
+Wattcher shows your MacBook’s power input, power usage and charging status in a Notification Center widget.
+
+**Free forever** · [Open source (MIT)](LICENSE) · 1.4 MB download · Under 2 MB installed
+
+**Light on CPU.** Wattcher pauses power sampling while your Mac sleeps and when it detects that you’ve removed the last widget.
 
 **[Download Wattcher 0.2.3 beta (ZIP)](https://github.com/EmerenSolutions/Wattcher/releases/download/v0.2.3/Wattcher-0.2.3-arm64.zip)** · [Release notes and SHA-256 checksum](https://github.com/EmerenSolutions/Wattcher/releases/tag/v0.2.3)
 
