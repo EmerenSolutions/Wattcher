@@ -218,7 +218,9 @@ def summarize(frames, seconds_per_tick, widget_optional):
     return report
 
 
-def audit(seconds, app=None, widget_optional=False, skip_placement=False):
+def audit(seconds, app=None, widget_optional=False, skip_placement=False, expect_idle=False):
+    if expect_idle and skip_placement:
+        raise ValueError("--expect-idle requires placement checks")
     if seconds <= 0:
         raise ValueError("--seconds must be positive")
     app = resolve_app(app)
@@ -267,19 +269,33 @@ def audit(seconds, app=None, widget_optional=False, skip_placement=False):
             issues.add("statusProbeFailed")
         if None not in counts.values() and counts["before"] != counts["after"]:
             issues.add("placementChanged")
-        if not widget_optional and 0 in counts.values():
+        if not (widget_optional or expect_idle) and 0 in counts.values():
             issues.add("noPlacedWidget")
 
     # A placed widget can run between samples. A resident extension can also
     # outlive removal. Only two confirmed zero counts establish an idle workload.
     unplaced = counts["before"] == counts["after"] == 0
-    allow_absent = widget_optional and (unplaced or skip_placement)
+    if expect_idle:
+        # A stale WidgetKit registration can yield a perfectly good active
+        # measurement after removal. It cannot establish an idle interval.
+        if any(counts.values()):
+            issues.add("widgetStillReported")
+        if any(s.placed_widgets == 0 and s.reading is not None for s in probes.values()):
+            issues.add("readingNotCleared")
+        if any(s.version == 0 for s in probes.values()):
+            issues.add("clearUnverified")  # Legacy text conflates missing and cleared snapshots.
+        if not any(start <= stamp <= end and stamp > readings[0][0] for stamp, _ in readings[1:]):
+            issues.add("noSensorUpdate")
+    allow_absent = (widget_optional or expect_idle) and (unplaced or skip_placement)
     usage = summarize(frames, seconds_per_tick, allow_absent)
     if usage["partial_process_coverage"]:
         issues.add("partialProcessCoverage")
     if abs(end - start - usage["elapsed_s"]) > 1 or abs(usage["elapsed_s"] - seconds) > 1:
         issues.add("timingDiscontinuity")
-    helper_pids = {p["pid"] for p in usage["processes"] if p["role"] == "helper"}
+    helpers = [p for p in usage["processes"] if p["role"] == "helper"]
+    if expect_idle and unplaced and any(p.get("disk_bytes_written") or p.get("logical_bytes_written") for p in helpers):
+        issues.add("helperWritesDuringIdle")
+    helper_pids = {p["pid"] for p in helpers}
     events = reloads(start, end, helper_pids)
     # Without placement probes, retain the opt-in fallback to process evidence.
     idle = allow_absent and (unplaced or "widget" not in usage["observed_roles"])
@@ -294,7 +310,7 @@ def audit(seconds, app=None, widget_optional=False, skip_placement=False):
         issues.add("reloadFailed")
 
     return dict(**info, start=local_stamp(start), end=local_stamp(end), requested_s=seconds,
-                placement_checked=not skip_placement, placed_widgets=counts,
+                placement_checked=not skip_placement, expect_idle=expect_idle, placed_widgets=counts,
                 status_errors={key: status.errors if status else None for key, status in probes.items()},
                 **usage, battery_snapshots=[dict(source_time=local_stamp(t), plugged=plugged)
                                             for t, plugged in readings],
@@ -313,6 +329,8 @@ if __name__ == "__main__":
     parser.add_argument("--app", help="Wattcher.app path, required if both Applications folders contain it")
     parser.add_argument("--widget-optional", action="store_true",
                         help="Allow an absent widget when both placement counts are zero or placement checks are skipped")
+    parser.add_argument("--expect-idle", action="store_true",
+                        help="Require zero widgets, cleared JSON readings and a battery update after removal")
     parser.add_argument("--skip-placement", action="store_true",
                         help="Do not invoke the installed binary with --status")
     args = parser.parse_args()

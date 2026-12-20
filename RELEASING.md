@@ -6,7 +6,7 @@ Use a clean checkout of the reviewed commit on an Apple silicon Mac with Xcode, 
 
 1. Confirm the next version in `Resources/Info.plist`. Check the existing tags and GitHub Releases. Never move a published tag or submit an existing release again.
 2. Run `./Tools/quality.sh`, `./test.sh`, `python3 Tools/test_release.py` and `./Tools/test-packaging.sh`. The release test simulates Git and Xcode without any network requests. The packaging test builds the real host and extension twice in parallel using an isolated counter and ad hoc signatures. Its outputs are disposable. No developer credentials are needed in CI.
-3. On the test Mac, check both widget sizes, stale data, sleep and wake, and removal of the final widget. Compare performance with the previous build. For feature and major releases, record the independent review and resolved findings on the PR. See [AGENTS.md](AGENTS.md).
+3. On the test Mac, check both widget sizes, stale data, sleep and wake, and [removal and restoration of the final widget](Docs/Performance.md#widget-removal). Compare performance with the previous build. For feature and major releases, record the independent review and resolved findings on the PR. See [AGENTS.md](AGENTS.md).
 4. Confirm the target commit passed CI and keep that checkout unchanged through packaging. Record the version, commit, prior build number, test results and release notes.
 
 ## Build and submit
