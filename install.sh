@@ -3,7 +3,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 source Tools/signing.sh
 target="$HOME/Applications/Wattcher.app"
-mkdir -p "$HOME/Applications"
+cache="$HOME/Library/Caches/io.emeren.wattcher"
+mkdir -p "$HOME/Applications" "$cache"
+exec 8>>"$cache/install.lock"
+lockf -t 0 8 || { echo "Another Wattcher installation is running." >&2; exit 1; }
+if [[ -L "$target" ]]; then
+    echo "Refusing to replace a symlink at $target" >&2
+    exit 1
+fi
 new=$(./build.sh)
 old="$(dirname "$new")/previous.bundle"
 if [[ -e "$target" ]]; then
@@ -40,4 +47,4 @@ if ! mv "$new" "$target" || ! codesign --verify --deep --strict "$target" || ! o
     fi
     exit 1
 fi
-echo "Installed $target (build $(cat build-number.txt))"
+echo "Installed $target (build $(plutil -extract CFBundleVersion raw "$target/Contents/Info.plist"))"

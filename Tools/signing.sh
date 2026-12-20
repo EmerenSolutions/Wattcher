@@ -33,6 +33,11 @@ prepare_signing() {
     printf 'int main(void) { return 0; }\n' | xcrun clang -x c - -o "$scratch/probe"
     codesign -f --timestamp=none --sign "$identity" "$scratch/probe"
     team=$(signing_team "$scratch/probe")
+    prepare_entitlements "$scratch"
+}
+
+prepare_entitlements() {
+    local scratch="$1"
     group="$team.io.emeren.wattcher"
     entitlements="$scratch/Wattcher.entitlements"
     sed "s/__WATTCHER_GROUP__/$group/g" Resources/Wattcher.entitlements > "$entitlements"
