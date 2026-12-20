@@ -16,7 +16,8 @@ struct MonitorTests {
         var pauses = 0
         let liveTimers = CommandLine.arguments.contains("--timers")
         let monitor = PowerMonitor(
-            registerNotifications: liveTimers, read: { events.append($0) }, stop: { pauses += 1 })
+            makeSource: liveTimers ? PowerMonitor.powerSource : fakeSource, read: { events.append($0) },
+            stop: { pauses += 1 })
         monitor.update(placement: false)
         monitor.receive()
         precondition(!monitor.active && !monitor.observing && events.isEmpty)
@@ -45,21 +46,25 @@ struct MonitorTests {
         testOutage(initial: nil)
         testOutage(initial: true)
         testLateReplies()
+        testListenerRecovery()
+        testListenerBackoff()
+        testInterruptedRegistration()
         print("Placement, notification, backoff, recovery and sleep transitions passed")
         if liveTimers {
             events.removeAll()
             monitor.update(placement: true)
             let observing = monitor.observing
             // Exercise the real five-second query timeout alongside the fallback timer.
-            let startup = PowerMonitor(registerNotifications: false, read: { _ in }, stop: {})
+            let startup = PowerMonitor(makeSource: fakeSource, read: { _ in }, stop: {})
             let request = startup.beginQuery()
             RunLoop.main.run(until: Date().addingTimeInterval(6))
             precondition(startup.active && startup.placed == nil)
             startup.resolve(request, placement: false)
             precondition(!startup.active)
             let ticks = events.filter { $0 == .fallback }.count
-            // Some machines cannot register an IOKit listener and poll every second.
-            precondition(observing ? ticks == 1 : (5...6).contains(ticks))
+            // A missing listener retries after one and then two seconds.
+            // Recovery on either attempt restores the five-second fallback.
+            precondition(observing ? ticks == 1 : (1...2).contains(ticks))
             monitor.update(placement: false)
             let count = events.count
             RunLoop.main.run(until: Date().addingTimeInterval(11))
@@ -71,12 +76,104 @@ struct MonitorTests {
         }
     }
 
+    /// Inert source to exercise the real run-loop registration and teardown without IOKit.
+    private static func fakeSource(_: PowerMonitor) -> CFRunLoopSource? {
+        var context = CFRunLoopSourceContext()
+        context.perform = { _ in }
+        return CFRunLoopSourceCreate(nil, 0, &context)
+    }
+
+    private static func testListenerRecovery() {
+        var attempts = 0
+        var listener: CFRunLoopSource?
+        var events: [PowerMonitor.Trigger] = []
+        let monitor = PowerMonitor(
+            makeSource: { monitor in
+                attempts += 1
+                listener = attempts.isMultiple(of: 2) ? fakeSource(monitor) : nil
+                return listener
+            }, read: { events.append($0) }, stop: {})
+        monitor.update(placement: true)
+        precondition(attempts == 1 && !monitor.observing && monitor.fallbackSeconds == 1)
+        monitor.fallbackTick()
+        precondition(attempts == 2 && monitor.observing && monitor.fallbackSeconds == 5)
+        precondition(CFRunLoopContainsSource(CFRunLoopGetMain(), listener, .defaultMode))
+        monitor.receive()
+        monitor.fallbackTick()
+        precondition(events == [.start, .fallback, .notification, .fallback] && attempts == 2)
+
+        // If a valid source later dies, the next poll restarts the short retry sequence.
+        CFRunLoopSourceInvalidate(listener)
+        monitor.fallbackTick()
+        precondition(attempts == 3 && !monitor.observing && monitor.fallbackSeconds == 1)
+        monitor.fallbackTick()
+        precondition(attempts == 4 && monitor.observing && monitor.fallbackSeconds == 5)
+        monitor.update(placement: false)
+        precondition(!CFRunLoopSourceIsValid(listener) && monitor.fallbackSeconds == nil)
+    }
+
+    private static func testListenerBackoff() {
+        var attempts = 0
+        var events: [PowerMonitor.Trigger] = []
+        let monitor = PowerMonitor(
+            makeSource: { _ in
+                attempts += 1
+                return nil
+            }, read: { events.append($0) }, stop: {})
+        monitor.update(placement: true)
+        var elapsed = 0
+        let registrations = [0, 1, 3, 7, 17, 37, 77, 137, 197]
+        let intervals = [1, 2, 4] + Array(repeating: 5, count: 38)
+        for seconds in intervals {
+            monitor.update(placement: true)
+            precondition(monitor.fallbackSeconds == seconds)
+            elapsed += seconds
+            monitor.fallbackTick()
+            precondition(attempts == registrations.filter { $0 <= elapsed }.count)
+        }
+        precondition(events == [.start] + Array(repeating: .fallback, count: intervals.count))
+        monitor.update(placement: false)
+    }
+
+    private static func testInterruptedRegistration() {
+        var attempts = 0
+        var events: [PowerMonitor.Trigger] = []
+        let monitor = PowerMonitor(
+            makeSource: { _ in
+                attempts += 1
+                return nil
+            }, read: { events.append($0) }, stop: {})
+        monitor.update(placement: true)
+        monitor.fallbackTick()
+        precondition(monitor.fallbackSeconds == 2 && attempts == 2)
+        monitor.sleep()
+        monitor.fallbackTick()
+        precondition(monitor.fallbackSeconds == nil && attempts == 2 && events == [.start, .fallback])
+        monitor.wake()
+        precondition(monitor.fallbackSeconds == 1 && attempts == 3 && events.last == .start)
+
+        // Degraded placement checks allow slow polling but never listener retries.
+        events.removeAll()
+        monitor.update(placement: nil)
+        monitor.update(placement: nil)
+        monitor.fallbackTick()
+        precondition(monitor.fallbackSeconds == 15 && attempts == 3 && events == [.fallback])
+        monitor.update(placement: nil)
+        monitor.fallbackTick()
+        precondition(monitor.fallbackSeconds == nil && attempts == 3 && events == [.fallback])
+        monitor.update(placement: true)
+        precondition(monitor.fallbackSeconds == 1 && attempts == 4)
+        monitor.update(placement: false)
+        monitor.fallbackTick()
+        precondition(monitor.fallbackSeconds == nil && attempts == 4 && events == [.fallback, .start])
+    }
+
     /// Drive the same nil result used by the timeout handler without wall-clock waits.
     private static func testOutage(initial: Bool?) {
         var events: [PowerMonitor.Trigger] = []
         var pauses = 0
         let monitor = PowerMonitor(
-            registerNotifications: false, read: { events.append($0) }, stop: { pauses += 1 })
+            makeSource: fakeSource, read: { events.append($0) }, stop: { pauses += 1 })
         if let initial { monitor.update(placement: initial) }
         let first = monitor.update(placement: nil)
         monitor.resolve(first, placement: nil)  // An error arriving after the timeout is the same miss.
@@ -103,7 +200,7 @@ struct MonitorTests {
 
     private static func testLateReplies() {
         var events: [PowerMonitor.Trigger] = []
-        let monitor = PowerMonitor(registerNotifications: false, read: { events.append($0) }, stop: {})
+        let monitor = PowerMonitor(makeSource: fakeSource, read: { events.append($0) }, stop: {})
         let older = monitor.update(placement: nil)
         let latest = monitor.update(placement: nil)
         monitor.resolve(older, placement: true)

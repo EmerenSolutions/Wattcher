@@ -7,11 +7,16 @@ final class PowerMonitor {
     enum Trigger: String { case start, notification, fallback }
     enum Sampling { case normal, reduced, paused }
 
+    typealias SourceFactory = @MainActor (PowerMonitor) -> CFRunLoopSource?
+
     private let read: (Trigger) -> Void
     private let stop: () -> Void
-    private let registerNotifications: Bool
+    private let makeSource: SourceFactory
     private var fallback: DispatchSourceTimer?
     private var source: CFRunLoopSource?
+    private static let retryDelays = [1, 2, 4, 10, 20, 40, 60]
+    private var retryIndex = 0
+    private var retryRemaining = 0
     private var queryID = 0
     private var timeout: DispatchSourceTimer?
     private var misses = 0
@@ -20,10 +25,23 @@ final class PowerMonitor {
     private(set) var placed: Bool?
     private(set) var asleep = false
     var active: Bool { sampling != .paused }
-    var observing: Bool { source != nil }
+    var observing: Bool { source.map(CFRunLoopSourceIsValid) ?? false }
 
-    init(registerNotifications: Bool = true, read: @escaping (Trigger) -> Void, stop: @escaping () -> Void) {
-        self.registerNotifications = registerNotifications
+    /// Keep polling at most five seconds apart in normal mode. Only the first
+    /// three retries need shorter intervals. No separate retry timer runs.
+    var fallbackSeconds: Int? {
+        switch sampling {
+        case .paused: nil
+        case .reduced: 15
+        case .normal: retryRemaining > 0 ? min(5, retryRemaining) : 5
+        }
+    }
+
+    init(
+        makeSource: @escaping SourceFactory = PowerMonitor.powerSource,
+        read: @escaping (Trigger) -> Void, stop: @escaping () -> Void
+    ) {
+        self.makeSource = makeSource
         self.read = read
         self.stop = stop
     }
@@ -97,36 +115,64 @@ final class PowerMonitor {
         fallback = nil
         if let source { CFRunLoopSourceInvalidate(source) }
         source = nil
+        retryIndex = 0
+        retryRemaining = 0
         guard active else {
             stop()
             return
         }
 
-        if next == .normal && registerNotifications { observe() }
-        // Without a listener in normal operation, poll every second to catch power changes promptly.
-        let interval: DispatchTimeInterval = next == .reduced ? .seconds(15) : (observing ? .seconds(5) : .seconds(1))
+        if next == .normal { observe() }
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.setEventHandler { [weak self] in
             guard let self, self.sampling == next else { return }
-            self.read(.fallback)
+            self.fallbackTick()
         }
-        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(150))
         fallback = timer
+        scheduleFallback()
         timer.resume()
         if !wasActive || next == .normal { read(.start) }
     }
 
-    /// The callback borrows self. Invalidate the source on this same run loop
-    /// before releasing the monitor.
+    private func scheduleFallback() {
+        guard let seconds = fallbackSeconds else { return }
+        fallback?.schedule(
+            deadline: .now() + .seconds(seconds), repeating: .seconds(seconds), leeway: .milliseconds(150))
+    }
+
+    /// Count scheduled seconds so a delayed timer never causes a burst of
+    /// catch-up attempts. Successful placement queries leave the backoff intact.
+    func fallbackTick() {
+        guard let seconds = fallbackSeconds else { return }
+        if sampling == .normal && !observing {
+            retryRemaining = max(0, retryRemaining - seconds)
+            if retryRemaining == 0 { observe() }
+            if fallbackSeconds != seconds { scheduleFallback() }
+        }
+        read(.fallback)
+    }
+
     private func observe() {
-        let context = Unmanaged.passUnretained(self).toOpaque()
-        source = IOPSNotificationCreateRunLoopSource(
+        source = makeSource(self)
+        if let source, CFRunLoopSourceIsValid(source) {
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+            retryIndex = 0
+        } else {
+            retryRemaining = Self.retryDelays[retryIndex]
+            retryIndex = min(retryIndex + 1, Self.retryDelays.count - 1)
+        }
+    }
+
+    /// The callback borrows the monitor. Invalidate the source on this same
+    /// run loop before releasing the monitor.
+    static func powerSource(for monitor: PowerMonitor) -> CFRunLoopSource? {
+        let context = Unmanaged.passUnretained(monitor).toOpaque()
+        return IOPSNotificationCreateRunLoopSource(
             { pointer in
                 guard let pointer else { return }
                 let monitor = Unmanaged<PowerMonitor>.fromOpaque(pointer).takeUnretainedValue()
                 MainActor.assumeIsolated { monitor.receive() }
             }, context)?.takeRetainedValue()
-        if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
     }
 
     isolated deinit {
