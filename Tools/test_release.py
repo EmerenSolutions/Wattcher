@@ -36,6 +36,10 @@ class ReleaseGuards(unittest.TestCase):
             (copy / "Contents/Resources/LICENSE").chmod(0o600)
             with self.assertRaisesRegex(SystemExit, "permissions"):
                 release.distribution_files(copy)
+            alias = root / "alias"
+            alias.symlink_to(app)
+            with self.assertRaisesRegex(SystemExit, "directory"):
+                release.distribution_files(alias, normalize=True)
             os.link(app / "Contents/Info.plist", root / "linked")
             with self.assertRaisesRegex(SystemExit, "hard link"):
                 release.distribution_files(app, normalize=True)

@@ -41,6 +41,7 @@ def accepted_mode(path, actual, expected, legacy):
 
 def distribution_files(app, *, normalize=False, legacy=False):
     """Compare every file across the ZIP round trip. Only chmod the temporary export."""
+    require(not app.is_symlink() and app.is_dir(), "Expected an application directory")
     expected = layout()
     require({path.relative_to(app) for path in app.rglob("*")} == set(expected) - {Path()},
             "Unexpected or missing distribution content")

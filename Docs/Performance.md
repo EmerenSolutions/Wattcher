@@ -22,7 +22,7 @@ Run the installed helper with `--status --json` for a single probe. Source build
 
 `python3 Tests/live-check.py` compares the installed reading with the battery registry at the same timestamp. Exit 0 requires three independent single-sample matches. Exit 1 indicates an error or a confirmed discrepancy. Exit 2 means the result is inconclusive, including matching 0.2.4 readings whose sample count is unknown. Averages cannot establish an exact match.
 
-Both tools accept `--app` and understand the 0.2.4 text output. They run the selected app's status command. Use a trusted installation. Neither tool can measure when the pixels actually change on screen.
+`Tests/live-check.py` and `Tests/performance.py` accept `--app` and understand the 0.2.4 text output. They run the selected app's status command. Use a trusted installation. Neither tool can measure when the pixels actually change on screen.
 
 ## Repeat the measurement
 
