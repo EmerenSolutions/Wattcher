@@ -2,9 +2,27 @@
 
 Wattcher is a free, tiny open-source macOS widget that shows your MacBook’s power input, power usage and charging status in Notification Center. The widget and background app together take up **less than 2 MB** installed.
 
+**[Download Wattcher 0.2.3 beta (ZIP)](https://github.com/EmerenSolutions/Wattcher/releases/download/v0.2.3/Wattcher-0.2.3-arm64.zip)** · [Release notes and SHA-256 checksum](https://github.com/EmerenSolutions/Wattcher/releases/tag/v0.2.3)
+
+For Apple silicon MacBooks with macOS 14 or later. Signed with Developer ID and notarized by Apple.
+
 ![Small and medium Wattcher widgets in dark and light appearances, including a Mac draining while plugged in](Docs/Preview.png)
 
 *The preview uses fixed example readings.*
+
+## Install the beta
+
+1. [Download the ZIP](https://github.com/EmerenSolutions/Wattcher/releases/download/v0.2.3/Wattcher-0.2.3-arm64.zip) and double-click it to extract Wattcher.
+2. If you already have Wattcher running, quit it in Activity Monitor. Keep only one installed copy.
+3. Drag **Wattcher** into **Applications** and open it once.
+
+Wattcher runs without a window, Dock icon or menu bar item. It registers to start at login on first launch. If macOS requests approval, enable Wattcher under **System Settings > General > Login Items**.
+
+### Add the widget
+
+1. Click the date in the menu bar to open Notification Center.
+2. Choose **Edit Widgets** and search for **Wattcher**.
+3. Pick **Small** for stacked rows or **Medium** for side-by-side readings. Drag the widget into place and click **Done**.
 
 ## Reading the widget
 
@@ -19,9 +37,31 @@ Status comes from the battery's own unrounded power reading. A plug beside **DRA
 | DRAINING | Below -0.5 W |
 | UNAVAILABLE | Missing, invalid or expired reading |
 
+## Refresh and hardware support
+
+The background app listens for power changes and normally checks for missed updates every five seconds. It pauses sampling during sleep and after detecting removal of the last widget.
+
+Wattcher reads `SystemPowerIn`, `SystemLoad` and `BatteryPower` from `AppleSmartBattery` through IOKit. Availability and timing vary by model and macOS version. Some Macs report only once a minute. Wattcher averages up to ten seconds of consecutive samples and ignores duplicates.
+
+WidgetKit controls when changes appear. Opening Notification Center doesn't force a refresh. Wattcher schedules the reading's age to appear after one minute and **UNAVAILABLE** after five minutes. macOS can delay either update.
+
+Run this command to check login registration, the last reading and the widget count.
+
+```sh
+/Applications/Wattcher.app/Contents/MacOS/Wattcher --status
+```
+
+For a source installation, use `~/Applications` instead of `/Applications`.
+
+## Privacy and removal
+
+The sandboxed app and widget share one local file containing the latest snapshot. Wattcher keeps no reading history, uses no network services and collects no analytics. It cannot change charging behavior.
+
+To uninstall, remove the widget, remove Wattcher from Login Items, quit Wattcher in Activity Monitor and move Wattcher from its Applications folder to the Trash.
+
 ## Install from source
 
-Wattcher is available as source only. The build scripts use Apple’s command-line tools and require no third-party packages. To install it, you'll need the following.
+The build scripts use Apple’s command-line tools and require no third-party packages. To build from source, you'll need the following.
 
 - An Apple silicon MacBook running macOS 14 or later
 - A recent Xcode with Swift 6.2 or later
@@ -41,34 +81,6 @@ The build reuses the installed app's signing identity when available or selects 
 security find-identity -v -p codesigning
 SIGN_IDENTITY="YOUR_CERTIFICATE_SHA1" ./install.sh
 ```
-
-### Add the widget
-
-1. Click the date in the menu bar to open Notification Center.
-2. Choose **Edit Widgets** and search for **Wattcher**.
-3. Pick **Small** for stacked rows or **Medium** for side-by-side readings. Drag the widget into place and click **Done**.
-
-Wattcher runs without a window, Dock icon or menu bar item. It registers to start at login on first launch. If macOS requests approval, enable Wattcher under **System Settings > General > Login Items**.
-
-Run this command to check login registration, the last reading and the widget count.
-
-```sh
-~/Applications/Wattcher.app/Contents/MacOS/Wattcher --status
-```
-
-## Refresh and hardware support
-
-The background app listens for power changes and normally checks for missed updates every five seconds. It pauses sampling during sleep and after detecting removal of the last widget.
-
-Wattcher reads `SystemPowerIn`, `SystemLoad` and `BatteryPower` from `AppleSmartBattery` through IOKit. Availability and timing vary by model and macOS version. Some Macs report only once a minute. Wattcher averages up to ten seconds of consecutive samples and ignores duplicates.
-
-WidgetKit controls when changes appear. Opening Notification Center doesn't force a refresh. Wattcher schedules the reading's age to appear after one minute and **UNAVAILABLE** after five minutes. macOS can delay either update.
-
-## Privacy and removal
-
-The sandboxed app and widget share one local file containing the latest snapshot. Wattcher keeps no reading history, uses no network services and collects no analytics. It cannot change charging behavior.
-
-To uninstall, remove the widget, remove Wattcher from Login Items, quit Wattcher in Activity Monitor and move `~/Applications/Wattcher.app` to the Trash.
 
 ## Development
 
