@@ -23,3 +23,5 @@ jobs:
           ./Tools/quality.sh
       - name: Run offline tests
         run: ./test.sh
+      - name: Assemble and verify host and widget without credentials
+        run: ./Tools/test-packaging.sh
