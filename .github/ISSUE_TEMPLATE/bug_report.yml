@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a reading, widget, install or startup problem.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out serial numbers, personal paths, raw battery reports and system logs.
+        A Mac can draw from the battery while plugged in. WidgetKit can also delay a refresh.
+        See [Reading the widget](https://github.com/EmerenSolutions/Wattcher#reading-the-widget) first.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened?
+      description: Include steps to reproduce it, what you expected and what you saw. Mention sleep, wake or a charger change if relevant.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Wattcher version, Mac model and macOS version
+      placeholder: Wattcher 0.2.4, MacBook Pro M5 Pro, macOS 27.3
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation
+      options:
+        - GitHub release ZIP
+        - Built from source
+        - Other or unknown
+  - type: textarea
+    id: readings
+    attributes:
+      label: For reading or refresh issues
+      description: Which widget size, battery or external power, displayed values and approximate age? If possible include just the login status, source age and widget count from the README status command.

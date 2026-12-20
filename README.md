@@ -1,5 +1,7 @@
 # Wattcher
 
+[![Offline checks](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml) [![Latest beta](https://img.shields.io/github/v/release/EmerenSolutions/Wattcher?include_prereleases&label=beta)](https://github.com/EmerenSolutions/Wattcher/releases)
+
 Wattcher shows your MacBook’s power input, power usage and charging status in a Notification Center widget.
 
 **Free forever** · [Open source (MIT)](LICENSE) · Under 1.2 MB installed
@@ -42,6 +44,12 @@ Status comes from the battery's own unrounded power reading. A plug beside **DRA
 | UNAVAILABLE | Missing, invalid or expired reading |
 
 ## Refresh and hardware support
+
+| Environment | Coverage |
+| --- | --- |
+| M5 Pro MacBook Pro, macOS 27.3 | Live battery readings, helper and widget observed together |
+| Other Apple silicon MacBooks with macOS 14 or later | Supported target. Battery telemetry and update frequency can vary |
+| Intel Macs and desktop Macs | Unsupported |
 
 The background app listens for power changes and normally checks for missed updates every five seconds. It pauses sampling during sleep and after detecting removal of the last widget.
 
@@ -88,7 +96,7 @@ SIGN_IDENTITY="YOUR_CERTIFICATE_SHA1" ./install.sh
 
 ## Development
 
-Run `./Tools/quality.sh setup` once to download and verify SwiftLint. Use `./Tools/quality.sh` to check style and `./Tools/quality.sh format` to apply the Swift formatter. Run `./test.sh` for offline tests. See [AGENTS.md](AGENTS.md) for engineering and release guidance.
+See [Contributing](CONTRIBUTING.md) for setup and pull requests, [Performance](Docs/Performance.md) for measurements and [AGENTS.md](AGENTS.md) for engineering guidance.
 
 Run `./test.sh` for fixture and integration tests, Swift type checks and rendering checks. These tests run without a signing certificate or an installed copy of Wattcher.
 
