@@ -213,11 +213,7 @@ struct StatusReport: Encodable {
                 if placedWidgets != 0 { errors.append(.readingUnavailable) }
                 return
             }
-            guard (0...1000).contains(value.inputW), (0...1000).contains(value.usageW),
-                value.sampleCount.map({ (1...10).contains($0) }) ?? true,
-                value.plugged || (value.inputW == 0 && value.status != .charging),
-                let stamp = Int(exactly: value.date.timeIntervalSince1970), stamp > 0, value.date <= now
-            else {
+            guard value.isValidSnapshot, value.date <= now else {
                 errors.append(.invalidReading)
                 return
             }
