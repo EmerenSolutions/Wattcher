@@ -1,6 +1,6 @@
 # Wattcher
 
-[![Offline checks](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/EmerenSolutions/Wattcher?include_prereleases&label=release)](https://github.com/EmerenSolutions/Wattcher/releases)
+[![Offline checks](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/EmerenSolutions/Wattcher?label=release)](https://github.com/EmerenSolutions/Wattcher/releases)
 
 Wattcher shows your MacBook’s power input, power usage and charging status in a Notification Center widget.
 
@@ -8,7 +8,7 @@ Wattcher shows your MacBook’s power input, power usage and charging status in 
 
 **Light on CPU.** Wattcher pauses power sampling during sleep and when WidgetKit reports no Wattcher widgets.
 
-**[Download Wattcher](https://github.com/EmerenSolutions/Wattcher/releases)** · Choose the latest release and download the arm64 ZIP. The SHA-256 checksum is listed alongside it.
+**[Download Wattcher 1.0.0 (ZIP)](https://github.com/EmerenSolutions/Wattcher/releases/download/v1.0.0/Wattcher-1.0.0-arm64.zip)** · [Release notes](https://github.com/EmerenSolutions/Wattcher/releases/tag/v1.0.0) · [SHA-256 checksum](https://github.com/EmerenSolutions/Wattcher/releases/download/v1.0.0/Wattcher-1.0.0-arm64.zip.sha256)
 
 For Apple silicon MacBooks with macOS 14 or later. Signed with Developer ID and notarized by Apple.
 
@@ -18,7 +18,7 @@ For Apple silicon MacBooks with macOS 14 or later. Signed with Developer ID and 
 
 ## Install Wattcher
 
-1. [Download the ZIP](https://github.com/EmerenSolutions/Wattcher/releases) and double-click it to extract Wattcher.
+1. [Download the ZIP](https://github.com/EmerenSolutions/Wattcher/releases/download/v1.0.0/Wattcher-1.0.0-arm64.zip) and double-click it to extract Wattcher.
 2. If you already have Wattcher running, quit it in Activity Monitor. Keep only one installed copy.
 3. Drag **Wattcher** into **Applications** and open it once.
 
