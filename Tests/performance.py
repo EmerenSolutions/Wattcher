@@ -24,16 +24,23 @@ from installed_app import HELPER, WIDGET, battery_snapshot, bundle_info, probe_s
 MIB = 1024 ** 2
 
 
+def installation_label(app):
+    """Only standard installation paths are safe to include in a shared report."""
+    if app == Path.home() / "Applications/Wattcher.app":
+        return "~/Applications/Wattcher.app"
+    if app == Path("/Applications/Wattcher.app"):
+        return "/Applications/Wattcher.app"
+    return "custom"
+
+
 def metadata(app):
     info = bundle_info(app)
-    # Omit the account name and use only a model shared by many devices.
-    path = Path("~") / app.relative_to(Path.home()) if app.is_relative_to(Path.home()) else app
     try:
         model = subprocess.check_output(
             ["/usr/sbin/sysctl", "-n", "hw.model"], text=True, timeout=5).strip() or None
     except (OSError, UnicodeError, subprocess.SubprocessError):
         model = None
-    return dict(installation_path=str(path), version=info["CFBundleShortVersionString"],
+    return dict(installation_path=installation_label(app), version=info["CFBundleShortVersionString"],
                 build=info["CFBundleVersion"], macos_version=platform.mac_ver()[0],
                 hardware_model=model)
 
@@ -256,25 +263,32 @@ def audit(seconds, app=None, widget_optional=False, skip_placement=False):
     probes = {"before": before, "after": after}
     counts = {key: status.placed_widgets if status else None for key, status in probes.items()}
     if not skip_placement:
-        if before.errors or after.errors:
+        if before.errors or after.errors or None in counts.values():
             issues.add("statusProbeFailed")
         if None not in counts.values() and counts["before"] != counts["after"]:
             issues.add("placementChanged")
         if not widget_optional and 0 in counts.values():
             issues.add("noPlacedWidget")
 
-    usage = summarize(frames, seconds_per_tick, widget_optional)
+    # A placed widget can run between samples. A resident extension can also
+    # outlive removal. Only two confirmed zero counts establish an idle workload.
+    unplaced = counts["before"] == counts["after"] == 0
+    allow_absent = widget_optional and (unplaced or skip_placement)
+    usage = summarize(frames, seconds_per_tick, allow_absent)
     if usage["partial_process_coverage"]:
         issues.add("partialProcessCoverage")
     if abs(end - start - usage["elapsed_s"]) > 1 or abs(usage["elapsed_s"] - seconds) > 1:
         issues.add("timingDiscontinuity")
     helper_pids = {p["pid"] for p in usage["processes"] if p["role"] == "helper"}
     events = reloads(start, end, helper_pids)
-    helper_only = widget_optional and "widget" not in usage["observed_roles"] and not any(counts.values())
+    # Without placement probes, retain the opt-in fallback to process evidence.
+    idle = allow_absent and (unplaced or "widget" not in usage["observed_roles"])
     if events["evidence"] != "observed":
-        if not (helper_only and events["evidence"] == "no_matching_events"):
+        if not (idle and events["evidence"] == "no_matching_events"):
             issues.add("reloadsUnobservable")
-    elif not helper_only and not events.get("paired_within_1s"):
+    elif idle and unplaced and events.get("requests"):
+        issues.add("unexpectedReloadRequest")
+    elif (not idle or events.get("requests")) and not events.get("paired_within_1s"):
         issues.add("noPairedReloads")
     if events.get("failures"):
         issues.add("reloadFailed")
@@ -298,7 +312,7 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=int, default=130)
     parser.add_argument("--app", help="Wattcher.app path, required if both Applications folders contain it")
     parser.add_argument("--widget-optional", action="store_true",
-                        help="Allow a completely absent widget process for a helper-only workload")
+                        help="Allow an absent widget when both placement counts are zero or placement checks are skipped")
     parser.add_argument("--skip-placement", action="store_true",
                         help="Do not invoke the installed binary with --status")
     args = parser.parse_args()

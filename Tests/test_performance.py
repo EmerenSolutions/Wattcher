@@ -161,6 +161,21 @@ class InstallationTests(unittest.TestCase):
         self.assertEqual(resolve_app(str(self.system)), self.system)
         self.assertEqual(resolve_app("~/Applications/Wattcher.app"), self.user)
 
+    def test_installation_metadata_redacts_all_custom_paths(self):
+        labels = [(self.user, "~/Applications/Wattcher.app"),
+                  (Path("/Applications/Wattcher.app"), "/Applications/Wattcher.app"),
+                  (self.user.parent / "Private folder/Wattcher.app", "custom"),
+                  (Path("/Volumes/Private client/Applications/Wattcher.app"), "custom"),
+                  (Path("/Applications/Private name.app"), "custom")]
+        info = dict(CFBundleShortVersionString="1.2.3", CFBundleVersion="45")
+        with patch("performance.bundle_info", return_value=info), \
+                patch("performance.platform.mac_ver", return_value=("14.0",)), \
+                patch("performance.subprocess.check_output", return_value="MacTest,1"):
+            for path, label in labels:
+                report = performance.metadata(path)
+                self.assertEqual(report["installation_path"], label)
+                self.assertNotIn("Private", repr(report))
+
     def test_reject_unrelated_bundle(self):
         self.install_fixture(self.user, identifier="other.app")
         with self.assertRaises(ValueError):
@@ -208,15 +223,65 @@ class InstallationTests(unittest.TestCase):
         self.assertFalse(result["partial_process_coverage"])
         self.assertEqual(performance.exit_code(result), 0)
 
-    def test_optional_widget_requires_reload_evidence_when_placed_or_running(self):
+    def test_confirmed_placement_requires_widget_coverage_even_with_a_paired_reload(self):
+        self.install_fixture(self.user)
+        battery = [dict(UpdateTime=998, ExternalConnected=False)] * 2
+        paired = dict(evidence="observed", requests=1, paired_within_1s=1)
+        for events in (paired, None):
+            result = self.run_audit(probes=[Status(placed_widgets=1)] * 2, battery=battery,
+                                    events=events, widget_optional=True)
+            self.assertEqual(result["expected_roles"], ["helper", "widget"])
+            self.assertEqual(result["missing_roles"], ["widget"])
+            self.assertIn("partialProcessCoverage", result["issues"])
+            self.assertEqual("reloadsUnobservable" in result["issues"], events is None)
+            self.assertNotIn("cpu_s", result)
+            self.assertEqual(performance.exit_code(result), 2)
+
+    def test_resident_widget_without_placement_does_not_need_reloads(self):
+        self.install_fixture(self.user)
+        both = {HELPER_ID: performance.Usage(footprint=performance.MIB),
+                WIDGET_ID: performance.Usage(footprint=performance.MIB)}
+        battery = [dict(UpdateTime=998, ExternalConnected=False)] * 2
+        result = self.run_audit(probes=[Status(placed_widgets=0)] * 2, batches=[both, both],
+                                battery=battery, widget_optional=True)
+        self.assertEqual(result["expected_roles"], ["helper"])
+        self.assertEqual(result["observed_roles"], ["helper", "widget"])
+        self.assertEqual(result["footprint_mib"]["end"], 2)
+        self.assertEqual(result["issues"], [])
+        self.assertEqual(performance.exit_code(result), 0)
+
+    def test_idle_audit_distinguishes_helper_requests_from_system_reloads(self):
+        self.install_fixture(self.user)
+        battery = [dict(UpdateTime=998, ExternalConnected=False)] * 2
+        for requests, expected in ((0, []), (1, ["unexpectedReloadRequest"])):
+            events = dict(evidence="observed", requests=requests, successes=1, paired_within_1s=requests)
+            result = self.run_audit(probes=[Status(placed_widgets=0)] * 2, battery=battery,
+                                    events=events, widget_optional=True)
+            self.assertEqual(result["issues"], expected)
+        skipped = self.run_audit(skip_placement=True, widget_optional=True, battery=battery,
+                                 events=dict(evidence="observed", requests=1, paired_within_1s=0))
+        self.assertEqual(skipped["issues"], ["noPairedReloads"])
+
+    def test_placed_and_skipped_workloads_with_running_widget(self):
         self.install_fixture(self.user)
         both = {HELPER_ID: performance.Usage(), WIDGET_ID: performance.Usage()}
         battery = [dict(UpdateTime=998, ExternalConnected=False)] * 2
-        placed = self.run_audit(probes=[Status(placed_widgets=1)] * 2, battery=battery, widget_optional=True)
-        running = self.run_audit(batches=[both, both], battery=battery, widget_optional=True, skip_placement=True)
-        for result in (placed, running):
-            self.assertEqual(result["issues"], ["reloadsUnobservable"])
-            self.assertEqual(performance.exit_code(result), 2)
+        paired = dict(evidence="observed", requests=1, paired_within_1s=1)
+        for skip in (False, True):
+            for events in (paired, None):
+                result = self.run_audit(probes=[Status(placed_widgets=1)] * 2, batches=[both, both],
+                                        battery=battery, events=events, widget_optional=True, skip_placement=skip)
+                self.assertEqual(result["issues"], [] if events else ["reloadsUnobservable"])
+                self.assertEqual(performance.exit_code(result), 0 if events else 2)
+
+    def test_unknown_placement_never_means_unplaced(self):
+        self.install_fixture(self.user)
+        probes = [Status(placed_widgets=0), Status(errors=("statusTimeout",))]
+        result = self.run_audit(probes=probes, battery=[dict(UpdateTime=998, ExternalConnected=True)] * 2,
+                                widget_optional=True)
+        self.assertEqual(result["missing_roles"], ["widget"])
+        self.assertIn("statusProbeFailed", result["issues"])
+        self.assertEqual(performance.exit_code(result), 2)
 
     def test_timeout_unknowns_and_missing_processes_remain_inconclusive(self):
         self.install_fixture(self.system)
@@ -234,8 +299,9 @@ class InstallationTests(unittest.TestCase):
         self.install_fixture(self.user)
         probes = [Status(placed_widgets=1), Status(placed_widgets=2)]
         battery = [dict(UpdateTime=999, ExternalConnected=ac) for ac in (True, False)]
+        both = {HELPER_ID: performance.Usage(), WIDGET_ID: performance.Usage()}
         result = self.run_audit(probes=probes, battery=battery, widget_optional=True,
-                                events=dict(evidence="unavailable"))
+                                batches=[both, both], events=dict(evidence="unavailable"))
         self.assertEqual(result["issues"], ["placementChanged", "powerSourceChanged", "reloadsUnobservable"])
         self.assertIn("cpu_s", result)
         self.assertEqual(performance.exit_code(result), 2)
