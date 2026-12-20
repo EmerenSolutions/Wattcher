@@ -18,6 +18,8 @@ struct SnapshotStore {
             .map { SnapshotStore(url: $0.appendingPathComponent("current.json")) }
     }
 
+    /// Returns nil for cleared, unreadable or malformed snapshots. Callers must
+    /// check freshness against the time the reading will be displayed.
     func read() -> Reading? {
         guard let data = try? Data(contentsOf: url),
             let result = try? JSONDecoder().decode(Reading.self, from: data),
@@ -31,6 +33,8 @@ struct SnapshotStore {
     }
 }
 
+/// A widget timeline entry. Its date specifies when to show it, while
+/// a non-nil reading keeps the original measurement time.
 struct PowerFrame: Equatable {
     let date: Date
     let reading: Reading?

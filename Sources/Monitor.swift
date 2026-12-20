@@ -20,8 +20,8 @@ final class PowerMonitor {
         self.stop = stop
     }
 
-    // A failed configuration query isn't evidence the widget was removed.
-    // On the first failure keep readings available until WidgetKit responds.
+    /// A nil placement means the current placement is unknown. Keep the last known state,
+    /// or start sampling while waiting for the first successful query.
     func update(placement: Bool?) {
         guard !asleep else { return }
         if let placement { placed = placement }

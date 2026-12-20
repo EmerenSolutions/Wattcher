@@ -92,6 +92,8 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
         configurationTimer.resume()
     }
 
+    /// Only the latest WidgetKit query can change sampling. At launch, a timeout
+    /// allows sampling until WidgetKit can confirm whether a widget is present.
     private func checkPlacement() {
         guard !monitor.asleep else { return }
         // A late reply must not undo a newer placement decision or restart sampling after sleep.

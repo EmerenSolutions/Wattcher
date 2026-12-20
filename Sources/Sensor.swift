@@ -43,12 +43,12 @@ final class PowerSensor {
             })
     }
 
+    /// Reuses a complete sample only when its timestamp and power source still match.
+    /// A cache miss requires a full snapshot because the power source can change before UpdateTime.
     func readSnapshot(
         now: @autoclosure () -> Date, property: (String) -> Any?,
         snapshot: () -> NSDictionary?
     ) -> PowerSample? {
-        // ExternalConnected can change before UpdateTime. The probes only
-        // decide whether to reuse an entire sample, never supply its fields.
         if let cached, cached.date <= now(),
             let updated = Self.integer(property("UpdateTime")),
             cached.date.timeIntervalSince1970 == TimeInterval(updated),
@@ -67,8 +67,8 @@ final class PowerSensor {
         return cached
     }
 
-    // These registry fields vary by hardware. Missing telemetry must never
-    // look like a valid zero-watt reading.
+    /// Returns nil for missing or inconsistent telemetry and future timestamps.
+    /// The sampler checks the age of otherwise valid readings, including cache hits.
     static func decode(_ properties: NSDictionary, now: Date) -> PowerSample? {
         guard let telemetry = properties["PowerTelemetryData"] as? NSDictionary,
             let connected = connection(properties["ExternalConnected"]),

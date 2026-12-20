@@ -22,7 +22,9 @@ struct Publication {
         if !asleep || last != nil { self = Publication(lastEarlyRequest: lastEarlyRequest) }
     }
 
-    /// Returns true when the host should request a timeline reload.
+    /// Returns true when the host should request a timeline reload. A saved reading
+    /// can remain pending until a later poll, even if the sensor reports the same value.
+    /// If saving throws, the next poll can retry without waiting for the write interval.
     mutating func publish(_ value: Reading?, now: Date, save: (Reading?) throws -> Void) rethrows -> Bool {
         let changed = savedAt == nil || value?.plugged != last?.plugged || value?.status != last?.status
         if changed || (value != last && !(0..<5).contains(now.timeIntervalSince(savedAt ?? now))) {
@@ -73,6 +75,8 @@ struct Sampler {
         window.reset()
     }
 
+    /// Discards the pre-sleep window. Only samples from the wake second or later
+    /// can seed the next window, even if the registry still holds a recent reading.
     mutating func wake(at date: Date) {
         asleep = false
         window.reset()

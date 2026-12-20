@@ -15,6 +15,8 @@ enum ChargeStatus: String, Codable {
     case idle = "IDLE"
 }
 
+/// The snapshot shared with the widget. Wattages are rounded for display.
+/// Battery direction comes from the unrounded battery flow, so a plugged-in Mac can still be draining.
 struct Reading: Codable, Equatable {
     let date: Date
     let inputW: Int
@@ -31,6 +33,8 @@ struct PowerWindow {
         samples.removeAll(keepingCapacity: true)
     }
 
+    /// Replaces a repeated timestamp. A power source change, a backwards clock
+    /// or a gap of at least two seconds starts a new averaging window.
     mutating func add(_ sample: PowerSample) -> Reading {
         if let previous = samples.last {
             let elapsed = sample.date.timeIntervalSince(previous.date)

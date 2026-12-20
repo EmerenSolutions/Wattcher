@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import WidgetKit
 
-// A standalone, sandboxed reader with the extension's App Group entitlement.
-// Export the actual view to stdout without passing sensor data in arguments.
+/// Renders the shared snapshot in a sandbox with the widget’s App Group entitlement.
+/// Only the rendered image goes to standard output.
 @main @MainActor
 struct LiveRender {
     static func main() throws {
