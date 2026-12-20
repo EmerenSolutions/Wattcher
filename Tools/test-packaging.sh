@@ -23,7 +23,7 @@ done
 
 # Validate the actual ZIP round trip, including nested signatures.
 build=$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")
-ditto -c -k --keepParent "$app" "$work/test.zip"
+ditto -c -k --norsrc --keepParent "$app" "$work/test.zip"
 ditto -x -k "$work/test.zip" "$work/unpacked"
 python3 Tools/verify_bundle.py "$work/unpacked/Wattcher.app" ci CI00000000 "$build"
 if python3 Tools/verify_bundle.py "$work/unpacked/Wattcher.app" distribution CI00000000 "$build" 2>/dev/null; then

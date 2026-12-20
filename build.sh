@@ -57,6 +57,7 @@ fi
 for counter in "${counters[@]}"; do
     if [[ -f "$counter" ]]; then take_build_number "$(cat "$counter")" "$counter"; fi
 done
+(( last < 999999999 )) || { echo "Build counter exhausted" >&2; exit 1; }
 num=$((last + 1))
 cp Resources/Wattcher.icns LICENSE "$app/Contents/Resources/"
 cp Resources/Info.plist "$app/Contents/Info.plist"

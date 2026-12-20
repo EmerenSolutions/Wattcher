@@ -22,7 +22,7 @@ Both `prepare` and `submit` require a clean checkout and check for the version t
 
 Preparation reserves `~/Library/Developer/Wattcher/Releases/<version>` before building. All checkouts on this user account share one workspace per version. The tool builds committed source and creates an Xcode archive locally. Save the printed directory and build number. The archive, export options and submission records must remain private. Preparing does not upload anything.
 
-If preparation fails, inspect the existing directory. If no submission has ever started and you need a fresh candidate, move the incomplete workspace aside before preparing again. Preserve any workspace containing `submission-started`.
+Preparation records the archive contents, commit and export options in `prepared.sha256`. Submission checks this record before contacting Apple. If preparation fails or an input changes, inspect the existing directory. If no submission has ever started and you need a fresh candidate, move the incomplete workspace aside before preparing again. Preserve any workspace containing `submission-started`.
 
 Run the following command **once** when authorized to submit to Apple. Xcode uses automatic Developer ID signing and retains the version and build number.
 
@@ -39,6 +39,8 @@ python3 Tools/release.py finish "$DIR"
 ```
 
 If Xcode reports that the archive is processing, wait and repeat only `finish` with the same directory. An error is not an approval. Inspect Xcode's message before retrying. An accepted export must carry a valid stapled ticket. The tool creates a ZIP, extracts it and checks the host and widget identifiers, versions, arm64 binaries, extension entry point, sandbox, shared team-prefixed app group, Developer ID signatures, timestamps, hardened runtime and MIT license. It also runs deep signature verification, stapler validation, Gatekeeper assessment and `syspolicy_check distribution`.
+
+Packaging uses the temporary accepted export. Directories and executables use 0755, other files use 0644. The verifier checks the exact file list and permissions before extraction and compares every extracted file with the export. For intentional resource changes update `layout()` and its fixtures together.
 
 Only the verified ZIP and matching SHA-256 file in `$DIR/assets` belong on GitHub. Publication is a separate action. Confirm the tag points at the commit in `$DIR/commit`, mark 0.x releases as prereleases, and supply release notes and installation instructions. Download both assets into an empty folder. Set `ZIP` to the downloaded ZIP path and `BUILD` to the number recorded during preparation.
 
