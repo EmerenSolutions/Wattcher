@@ -16,6 +16,20 @@ Wattcher 0.2.4 (17) on an M5 Pro MacBook Pro running macOS 27.3, on battery with
 
 Both processes were present for all three runs. Widget placement was checked before and after each run. These figures describe a short session on one Mac. They exclude shared macOS services and cannot predict battery life.
 
+## Comparison on external power
+
+On 2026-12-20 the same Mac ran the release and [source build 20](https://github.com/EmerenSolutions/Wattcher/commit/d5fddfaacb774838ca22b6971354dfafa072ccaa) on external power with one widget. Each row gives the median of three 130-second runs. Both processes were present in every sample. Placement was confirmed at both ends of each run.
+
+| Build | CPU (% of one core) | Peak sampled footprint | Interrupt wakeups | Disk bytes written |
+| --- | ---: | ---: | ---: | ---: |
+| 0.2.4 (17), before | 0.1667% | 20.80 MiB | 34 | 16,384 |
+| Source build 20 | 0.1709% | 18.33 MiB | 33 | 12,288 |
+| 0.2.4 (17), after | 0.1336% | 18.13 MiB | 33 | 8,192 |
+
+The source app contained 1,197,111 bytes of regular files, including its extension. Three distinct single-sample readings matched the battery registry for timestamp, power source, direction, input and usage. The release copy matched the public ZIP. The source copy used a development signature.
+
+The number of widget refreshes affects CPU cost. The three groups recorded 9, 8 and 6 requests respectively. Each had a matching service log event within one second. Dividing the combined CPU time of both processes by the number of requests gives 71, 79 and 87 ms per request respectively. That ratio includes background work and does not measure rendering latency. These short runs do not establish a battery-life improvement or a guaranteed refresh interval.
+
 ## Diagnostics
 
 Run the installed helper with `--status --json` for a single probe. Source builds emit JSON with `schemaVersion` 1, `login`, `placedWidgets`, `reading` and `errors`. A reading contains its hardware timestamp in Unix seconds (`date`), `status`, `inputW`, `usageW`, `plugged` and, when known, `sampleCount`. Unavailable fields are omitted. A failed check exits 1 and preserves any successful fields. Zero widgets and a cleared snapshot are expected together.
