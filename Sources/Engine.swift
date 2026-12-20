@@ -23,6 +23,9 @@ struct Reading: Codable, Equatable {
     let usageW: Int
     let status: ChargeStatus
     let plugged: Bool
+    /// Only single-sample readings can be checked against raw telemetry.
+    /// Snapshots saved by older versions have no window size.
+    private(set) var sampleCount: Int?
 }
 
 /// Smooths up to ten seconds of consecutive readings before rounding to whole watts.
@@ -68,7 +71,8 @@ struct PowerWindow {
             inputW: Int((input / count / 1_000).rounded()),
             usageW: Int((usage / count / 1_000).rounded()),
             status: status,
-            plugged: sample.plugged
+            plugged: sample.plugged,
+            sampleCount: samples.count
         )
     }
 }
