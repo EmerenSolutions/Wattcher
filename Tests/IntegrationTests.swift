@@ -2,6 +2,20 @@ import Foundation
 
 @main
 struct IntegrationTests {
+    static func checkRemoval() {
+        for failures in 0...4 {
+            var removal = SnapshotClear()
+            var attempts = 0
+            for _ in 0..<12 {
+                try? removal.attempt {
+                    attempts += 1
+                    if attempts <= failures { throw CocoaError(.fileWriteNoPermission) }
+                }
+            }
+            precondition(attempts == min(failures + 1, 3))
+        }
+    }
+
     static func checkRefreshTiming() {
         let start = Date(timeIntervalSinceReferenceDate: 25_000)
         func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
@@ -88,7 +102,27 @@ struct IntegrationTests {
         }
     }
 
+    static func checkInvalidSnapshots(_ store: SnapshotStore, now: Date) throws {
+        func sample(_ date: Date, input: Int = 0, usage: Int = 18, count: Int? = 1) -> Reading {
+            Reading(date: date, inputW: input, usageW: usage, status: .draining, plugged: false, sampleCount: count)
+        }
+        // Foundation accepts these dates, but converting their ages to Int would trap.
+        for invalid in [
+            sample(Date(timeIntervalSinceReferenceDate: 1e100)),
+            sample(Date(timeIntervalSinceReferenceDate: -1e100)),
+            sample(now.addingTimeInterval(0.5)), sample(now, input: 20), sample(now, usage: 1001),
+            sample(now, count: 0), sample(now, count: 11),
+        ] {
+            try store.write(invalid)
+            precondition(store.read() == nil, "Invalid snapshot reached the widget")
+        }
+        let legacy = sample(now, count: nil)
+        try store.write(legacy)
+        precondition(store.read() == legacy)
+    }
+
     static func main() throws {
+        checkRemoval()
         checkSleepPublication()
         checkRefreshTiming()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -105,6 +139,7 @@ struct IntegrationTests {
         precondition(store.read() == nil)
         try Data("invalid".utf8).write(to: store.url)
         precondition(store.read() == nil)
+        try checkInvalidSnapshots(store, now: now)
         let missing = [PowerFrame(date: now, reading: nil, showAge: false)]
         precondition(PowerFrame.schedule(nil, now: now) == missing)
         precondition(PowerFrame.schedule(reading(1), now: now) == missing)

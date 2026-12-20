@@ -1,83 +1,92 @@
-"""Compare three independent helper readings with raw AppleSmartBattery snapshots."""
+"""Verify three distinct single-sample helper readings against AppleSmartBattery."""
 import argparse
-import datetime
-import plistlib
-import re
-import subprocess
+from collections import Counter
 import sys
 import time
 
-from installed_app import HELPER, resolve_app
+from installed_app import HELPER, battery_snapshot, probe_status, resolve_app, valid_integer
 
 
-def compare(raw, report, before, after):
-    """Return (matches, reason), or None to retry an unpaired observation."""
-    parsed = re.search(
-        r"^Source age (\d+)s, (\w+), input (\d+) W, usage (\d+) W(?:, samples (\d+))?$",
-        report, re.MULTILINE)
-    if not parsed:
-        if "No shared reading" in report:
-            return None
-        raise ValueError("Unrecognized Wattcher --status output")
-    age, direction, incoming, usage, count = parsed.groups()
-    # The helper truncates age to seconds. If the command crossed a second
-    # boundary we can't tell which hardware sample the age referred to.
-    if before != after or after - int(age) != raw["UpdateTime"]:
+def measurements(raw):
+    """Match PowerSensor's signed battery flow and valid operating range."""
+    metrics = raw.get("PowerTelemetryData")
+    if not isinstance(metrics, dict):
         return None
-
-    # PowerWindow averages all three fields, including the signed battery
-    # flow. Registry polling can miss samples the helper saw in between.
-    if count is not None:
-        if not 1 <= int(count) <= 10:
-            raise ValueError("Invalid sample count")
-        if int(count) > 1:
-            return False, f"skipped (smoothed over {count} samples)"
-
-    metrics = raw["PowerTelemetryData"]
-    net = metrics["BatteryPower"]
+    net = metrics.get("BatteryPower")
+    incoming, usage = metrics.get("SystemPowerIn"), metrics.get("SystemLoad")
+    if not valid_integer(net, -(2 ** 63), 2 ** 64 - 1):
+        return None
     if net >= 2 ** 63:
         net -= 2 ** 64
-    status = "CHARGING" if net > 500 else "DRAINING" if net < -500 else "IDLE"
-    values = tuple((metrics[key] + 500) // 1000 for key in ["SystemPowerIn", "SystemLoad"])
-    if status != direction or values != (int(incoming), int(usage)):
-        if count is None:
-            return False, "inconclusive (legacy snapshot may be smoothed)"
-        raise ValueError("Single-sample status or wattages differ from the registry")
+    if (not valid_integer(incoming, 0, 1_000_000) or not valid_integer(usage, 1, 1_000_000)
+            or abs(net) > 1_000_000 or (not raw["ExternalConnected"] and (incoming or net > 0))):
+        return None
+    direction = "CHARGING" if net > 500 else "DRAINING" if net < -500 else "IDLE"
+    return direction, (incoming + 500) // 1000, (usage + 500) // 1000
+
+
+def compare(raw, status, before, after):
+    """Return a classification. A verified discrepancy is the only hard mismatch."""
+    if status.errors or status.reading is None or not status.placed_widgets:
+        return "statusUnavailable"
+    reading = status.reading
+    stamp = raw["UpdateTime"]
+    if not 0 <= after - stamp < 300:
+        return "stale"
+    if status.version == 0:
+        # Legacy age is truncated. Reject probes that crossed a second boundary.
+        if before != after or after - reading["age"] != stamp:
+            return "unpaired"
+    elif reading["date"] != stamp:
+        return "unpaired"
+    if "plugged" in reading and reading["plugged"] != raw["ExternalConnected"]:
+        # ExternalConnected can change before UpdateTime advances.
+        return "unpaired"
+
+    values = measurements(raw)
+    if values is None:
+        return "invalidTelemetry"
+    count = reading.get("sampleCount")
+    if count is not None and count > 1:
+        return "smoothed"
+    equal = values == (reading["status"], reading["inputW"], reading["usageW"])
     if count is None:
-        return True, "values match (legacy snapshot, smoothing unknown)"
-    return True, "single-sample status and wattages match"
+        return "unverifiedMatch" if equal else "unknownSmoothing"
+    if not equal:
+        raise ValueError("Single-sample status or wattages differ from the registry")
+    return "verified"
 
 
 def check(helper):
     seen = set()
-    matches = 0
+    outcomes = Counter()
     start = time.monotonic()
     while time.monotonic() - start < 155:
-        raw = plistlib.loads(subprocess.check_output(
-            ["/usr/sbin/ioreg", "-arc", "AppleSmartBattery", "-d", "1"]))[0]
-        stamp = raw["UpdateTime"]
-        if stamp not in seen and time.time() - stamp >= 3:
-            before = int(time.time())
-            # WidgetKit may time out while the helper is checking placement.
-            # Retry without counting this timestamp as a match or a discrepancy.
-            try:
-                report = subprocess.check_output([helper, "--status"], text=True, timeout=10)
-            except subprocess.SubprocessError:
-                time.sleep(2)
-                continue
-            result = compare(raw, report, before, int(time.time()))
-            if result is not None:
-                matched, reason = result
-                print(datetime.datetime.fromtimestamp(stamp), reason, flush=True)
-                seen.add(stamp)
-                if matched:
-                    matches += 1
-                    if matches == 3:
-                        return 0
+        raw = battery_snapshot()
+        before = int(time.time())
+        if raw is None:
+            outcomes["registryUnavailable"] += 1
+        elif not 0 <= before - raw["UpdateTime"] < 300:
+            outcomes["stale"] += 1
+        elif raw["UpdateTime"] not in seen and before - raw["UpdateTime"] >= 3:
+            status = probe_status(helper)
+            outcome = compare(raw, status, before, int(time.time()))
+            if status.errors:
+                outcomes.update(status.errors)
+            else:
+                outcomes[outcome] += 1
+            if outcome in ("verified", "unverifiedMatch", "unknownSmoothing", "smoothed"):
+                seen.add(raw["UpdateTime"])
+            if outcomes["verified"] == 3:
+                print("Verified three independent single-sample readings.")
+                return 0
+            if outcomes["unverifiedMatch"] == 3:
+                print("Inconclusive. Three values match, but this version reports no sample count.",
+                      file=sys.stderr)
+                return 2
         time.sleep(2)
 
-    print(f"Inconclusive: {matches}/3 independent matches. "
-          "Need three comparable readings with exact timestamps.", file=sys.stderr)
+    print(f"Inconclusive. {outcomes['verified']}/3 verified readings. {dict(outcomes)}", file=sys.stderr)
     return 2
 
 

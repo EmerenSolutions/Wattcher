@@ -1,5 +1,18 @@
 import Foundation
 
+/// One clear on removal and at most two retries on later placement checks.
+/// A successful clear ends all disk activity until sampling resumes.
+struct SnapshotClear {
+    private var remaining = 3
+
+    mutating func attempt(_ clear: () throws -> Void) rethrows {
+        guard remaining > 0 else { return }
+        remaining -= 1
+        try clear()
+        remaining = 0
+    }
+}
+
 /// Limits disk writes and WidgetKit requests independently. Changes in power
 /// source, direction or availability bypass both limits.
 struct Publication {

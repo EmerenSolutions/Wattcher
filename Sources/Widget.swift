@@ -28,18 +28,20 @@ struct Provider: TimelineProvider {
         let value = SnapshotStore.shared()?.read()
         let now = Date()
         let entries = PowerFrame.schedule(value, now: now)
+        let current = entries[0].reading
         // A first placement can precede the helper's periodic placement check.
         // Browsing previews should leave the sensor paused.
-        if !context.isPreview && value == nil {
+        if !context.isPreview && current == nil {
             CFNotificationCenterPostNotification(
                 CFNotificationCenterGetDarwinNotifyCenter(),
                 CFNotificationName(Wattcher.placementHint as CFString), nil, nil, true)
         }
-        let age = value.map { Int(now.timeIntervalSince($0.date)) } ?? -1
+        // Only a reading inside the freshness window has a bounded age.
+        let age = current.map { Int(now.timeIntervalSince($0.date)) } ?? -1
         logger.info("Timeline requested, source age in seconds: \(age, privacy: .public)")
         // Retry sooner when data is missing. WidgetKit schedules the actual
         // reload and may defer even an explicit request from the helper.
-        let retry = now.addingTimeInterval(entries[0].reading == nil ? 60 : 180)
+        let retry = now.addingTimeInterval(current == nil ? 60 : 180)
         completion(Timeline(entries: entries, policy: .after(retry)))
     }
 }

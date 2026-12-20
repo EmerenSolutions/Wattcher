@@ -3,12 +3,16 @@ import ServiceManagement
 import WidgetKit
 import os
 
+#if !STATUS_TESTS
+    @main
+#endif
 /// The windowless login app owns the sensor and publishes snapshots for WidgetKit.
-@main @MainActor
+@MainActor
 final class WattcherApp: NSObject, NSApplicationDelegate {
     private let sensor = PowerSensor()
     private var sampler = Sampler()
     private var publication = Publication()
+    private var removal = SnapshotClear()
     private let configurationTimer = DispatchSource.makeTimerSource(queue: .main)
     private var lastHint: TimeInterval = -.infinity
     private lazy var monitor = PowerMonitor(
@@ -30,40 +34,34 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
         withExtendedLifetime(delegate) { application.run() }
     }
 
+    /// Both paths finish on the main queue. The first reply or timeout prints
+    /// exactly one report and exits without starting the app or registering login.
     private static func report() {
-        switch SMAppService.mainApp.status {
-        case .enabled: print("Login enabled")
-        case .requiresApproval: print("Login requires approval")
-        case .notRegistered: print("Login unregistered")
-        default: print("Login item unavailable")
-        }
-        if let value = SnapshotStore.shared()?.read() {
-            let samples = value.sampleCount.map { ", samples \($0)" } ?? ""
-            print(
-                "Source age \(Int(-value.date.timeIntervalSinceNow))s, \(value.status.rawValue), input \(value.inputW) W, usage \(value.usageW) W\(samples)"
-            )
-        } else {
-            print("No shared reading")
-        }
         WidgetCenter.shared.getCurrentConfigurations { result in
-            switch result {
-            case .success(let widgets):
-                print("Placed Wattcher widgets: \(widgets.filter { $0.kind == Wattcher.kind }.count)")
-            case .failure(let error): print("Widget query failed: \(error)")
-            }
-            exit(0)
+            let count = try? result.get().filter { $0.kind == Wattcher.kind }.count
+            DispatchQueue.main.async { finishReport(count.map(StatusReport.Placement.count) ?? .failed) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
-            print("Widget query timed out"); exit(1)
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { finishReport(.timedOut) }
         RunLoop.main.run()
+    }
+
+    private static func finishReport(_ placement: StatusReport.Placement) -> Never {
+        let now = Date()
+        let status = StatusReport(login: SMAppService.mainApp.status, store: .shared(), placement: placement, now: now)
+        do {
+            print(try CommandLine.arguments.contains("--json") ? status.json() : status.text(at: now))
+            exit(status.exitCode)
+        } catch {
+            FileHandle.standardError.write(Data("Could not encode status.\n".utf8))
+            exit(1)
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let status = SMAppService.mainApp.status
         if status == .notRegistered || status == .notFound {
             do { try SMAppService.mainApp.register() } catch {
-                logger.error("Login registration failed: \(error.localizedDescription, privacy: .public)")
+                logger.error("Login registration failed: \(error.localizedDescription, privacy: .private)")
             }
         }
         let events = NSWorkspace.shared.notificationCenter
@@ -101,11 +99,11 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
             let placed = try? result.get().contains { $0.kind == Wattcher.kind }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                let initial = self.monitor.placed == nil
-                self.monitor.resolve(request, placement: placed)
-                if initial && self.monitor.placed == false && self.store == nil {
-                    self.clearSnapshot()
-                }
+                // A transition from active to paused already clears the snapshot.
+                // Only an accepted absence can retry that write or clear on launch.
+                let wasActive = self.monitor.active
+                let accepted = self.monitor.resolve(request, placement: placed)
+                if accepted && placed == false && !wasActive { self.clearSnapshot() }
             }
         }
     }
@@ -122,9 +120,14 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
     }
 
     private func clearSnapshot() {
-        store = store ?? SnapshotStore.shared()
-        do { try store?.write(nil) } catch {
-            logger.error("Could not clear previous reading: \(error.localizedDescription, privacy: .public)")
+        do {
+            try removal.attempt {
+                store = store ?? SnapshotStore.shared()
+                guard let store else { throw CocoaError(.fileWriteNoPermission) }
+                try store.write(nil)
+            }
+        } catch {
+            logger.error("Could not clear the previous reading in the shared App Group")
         }
     }
 
@@ -142,6 +145,7 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
 
     private func poll(_ trigger: PowerMonitor.Trigger) {
         guard !sampler.asleep else { return }
+        if trigger == .start { removal = SnapshotClear() }
         let previousCount = sensor.fullReadCount
         let sample = sensor.read()
         let now = Date()
@@ -166,8 +170,108 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
             }
             writeFailed = false
         } catch {
-            if !writeFailed { logger.error("Snapshot write failed: \(error.localizedDescription, privacy: .public)") }
+            if !writeFailed { logger.error("Snapshot write failed: \(error.localizedDescription, privacy: .private)") }
             writeFailed = true
         }
+    }
+}
+
+/// Diagnostic failures leave other fields available. Absent optionals are
+/// omitted from JSON. A count of zero means WidgetKit confirmed no placement.
+struct StatusReport: Encodable {
+    enum Placement { case count(Int), failed, timedOut }
+    enum Login: String, Encodable { case enabled, requiresApproval, unregistered, unavailable }
+    enum Issue: String, Encodable {
+        case loginUnavailable, widgetQueryFailed, widgetQueryTimedOut
+        case storeUnavailable, readingUnavailable, invalidReading, expiredReading
+    }
+
+    let schemaVersion = 1
+    let login: Login
+    private(set) var placedWidgets: Int?
+    private(set) var reading: Reading?
+    private(set) var errors: [Issue] = []
+    var exitCode: Int32 { errors.isEmpty ? 0 : 1 }
+
+    init(login status: SMAppService.Status, store: SnapshotStore?, placement: Placement, now: Date) {
+        switch status {
+        case .enabled: login = .enabled
+        case .requiresApproval: login = .requiresApproval
+        case .notRegistered: login = .unregistered
+        default:
+            login = .unavailable
+            errors.append(.loginUnavailable)
+        }
+        switch placement {
+        case .count(let count): placedWidgets = count
+        case .failed: errors.append(.widgetQueryFailed)
+        case .timedOut: errors.append(.widgetQueryTimedOut)
+        }
+
+        // A cleared snapshot is normal after removal. Diagnose corrupt data
+        // separately without printing paths, service errors or raw contents.
+        guard let store else {
+            errors.append(.storeUnavailable)
+            return
+        }
+        do {
+            let data = try Data(contentsOf: store.url)
+            guard let value = try JSONDecoder().decode(Reading?.self, from: data) else {
+                if placedWidgets != 0 { errors.append(.readingUnavailable) }
+                return
+            }
+            guard value.isValidSnapshot, value.date <= now else {
+                errors.append(.invalidReading)
+                return
+            }
+            guard Freshness.isValid(value, at: now) else {
+                errors.append(.expiredReading)
+                return
+            }
+            reading = value
+        } catch is DecodingError {
+            errors.append(.invalidReading)
+        } catch {
+            errors.append(.readingUnavailable)
+        }
+    }
+
+    /// The source date is the registry's Unix second, independent of how long
+    /// the WidgetKit query took. Older snapshots can lack a sample count.
+    func json() throws -> String {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        return try String(decoding: encoder.encode(self), as: UTF8.self)
+    }
+
+    func text(at now: Date) -> String {
+        var lines: [String] = []
+        switch login {
+        case .enabled: lines.append("Login enabled")
+        case .requiresApproval: lines.append("Login requires approval")
+        case .unregistered: lines.append("Login unregistered")
+        case .unavailable: lines.append("Login item unavailable")
+        }
+        if let reading {
+            let samples = reading.sampleCount.map { ", samples \($0)" } ?? ""
+            let age = Int(now.timeIntervalSince(reading.date))
+            lines.append(
+                "Source age \(age)s, \(reading.status.rawValue), input \(reading.inputW) W, usage \(reading.usageW) W\(samples)"
+            )
+        } else if errors.contains(.invalidReading) {
+            lines.append("No shared reading (invalid snapshot)")
+        } else if errors.contains(.expiredReading) {
+            lines.append("No shared reading (expired snapshot)")
+        } else if errors.contains(.storeUnavailable) {
+            lines.append("No shared reading (storage unavailable)")
+        } else {
+            lines.append("No shared reading")
+        }
+        if let placedWidgets {
+            lines.append("Placed Wattcher widgets: \(placedWidgets)")
+        } else {
+            lines.append(errors.contains(.widgetQueryTimedOut) ? "Widget query timed out" : "Widget query failed")
+        }
+        return lines.joined(separator: "\n")
     }
 }

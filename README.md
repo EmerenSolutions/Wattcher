@@ -22,7 +22,7 @@ For Apple silicon MacBooks with macOS 14 or later. Signed with Developer ID and 
 2. If you already have Wattcher running, quit it in Activity Monitor. Keep only one installed copy.
 3. Drag **Wattcher** into **Applications** and open it once.
 
-Wattcher runs without a window, Dock icon or menu bar item. It registers to start at login on first launch. If macOS requests approval, enable Wattcher under **System Settings > General > Login Items**.
+Wattcher runs without a window, Dock icon or menu bar item. When you open it, Wattcher requests login registration if macOS reports that the item is missing or unregistered. If macOS requests approval, enable Wattcher under **System Settings > General > Login Items**.
 
 ### Add the widget
 
@@ -63,7 +63,7 @@ Run this command to check login registration, the last reading and the widget co
 /Applications/Wattcher.app/Contents/MacOS/Wattcher --status
 ```
 
-For a source installation, use `~/Applications` instead of `/Applications`.
+For a source installation, use `~/Applications` instead of `/Applications`. Builds from the current source also support `--status --json` for [structured diagnostics](Docs/Performance.md#diagnostics). The 0.2.4 download prints text.
 
 ## Privacy and removal
 
