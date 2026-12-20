@@ -3,29 +3,56 @@ import Foundation
 /// Limits disk writes and WidgetKit requests independently. Changes in power
 /// source, direction or availability bypass both limits.
 struct Publication {
+    private static let normalInterval: TimeInterval = 45
+    private static let earlyInterval: TimeInterval = 15
+    private static let earlyCooldown: TimeInterval = 180
+
     private var last: Reading?
     private var savedAt: Date?
     private var requestedAt: Date?
     private var requestedSource: Date?
+    private var lastEarlyRequest: Date?
+    private var earlyRefreshAvailable = false
     private var pending = false
+
+    mutating func finishPause(asleep: Bool) {
+        // Keep a successful sleep clear so a pre-wake sample won't publish nil twice.
+        // A failed clear leaves the old reading in last. Retry on wake in that case.
+        // Clear the previous reading on removal, but keep the early refresh limit.
+        if !asleep || last != nil { self = Publication(lastEarlyRequest: lastEarlyRequest) }
+    }
 
     /// Returns true when the host should request a timeline reload.
     mutating func publish(_ value: Reading?, now: Date, save: (Reading?) throws -> Void) rethrows -> Bool {
         let changed = savedAt == nil || value?.plugged != last?.plugged || value?.status != last?.status
         if changed || (value != last && !(0..<5).contains(now.timeIntervalSince(savedAt ?? now))) {
             try save(value)
+            // After a quiet interval, the sensor sometimes delivers a second reading
+            // within a few seconds. Frequent samples don't enable more requests.
+            if value == nil {
+                earlyRefreshAvailable = false
+            } else if let value, let last, value.date.timeIntervalSince(last.date) >= Self.normalInterval {
+                earlyRefreshAvailable = true
+            }
             last = value
             savedAt = now
             pending = true
         }
         guard pending else { return false }
         // At launch the first sample may already be nearly a minute old.
-        // Either 45 seconds of elapsed time or a 45-second jump in sample
-        // time lets a pending update through.
+        // Check both the time since our request and the advance in source time.
         if !changed, let requestedAt, let requestedSource, let last,
-           (0..<45).contains(now.timeIntervalSince(requestedAt)),
-           (0..<45).contains(last.date.timeIntervalSince(requestedSource)) {
-            return false
+           (0..<Self.normalInterval).contains(now.timeIntervalSince(requestedAt)),
+           (0..<Self.normalInterval).contains(last.date.timeIntervalSince(requestedSource)) {
+            // The existing poll or notification can release a saved update early.
+            guard earlyRefreshAvailable, now.timeIntervalSince(requestedAt) >= Self.earlyInterval else {
+                return false
+            }
+            if let lastEarlyRequest, (0..<Self.earlyCooldown).contains(now.timeIntervalSince(lastEarlyRequest)) {
+                return false
+            }
+            earlyRefreshAvailable = false
+            lastEarlyRequest = now
         }
         pending = false
         requestedAt = now

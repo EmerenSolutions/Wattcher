@@ -1,4 +1,4 @@
-// Regenerate from this directory with: swift Icon.swift
+// Regenerate with Xcode selected by running `swift Icon.swift` in this directory.
 import AppKit
 
 func color(_ hex: UInt32, _ alpha: Double = 1) -> CGColor {
@@ -106,9 +106,51 @@ for size in [16, 32, 128, 256, 512] {
         try icon(pixels: size * multiple).write(to: iconset.appendingPathComponent("icon_\(size)x\(size)\(suffix).png"))
     }
 }
-let tool = Process()
-tool.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
-tool.arguments = ["-c", "icns", iconset.path, "-o", directory.appendingPathComponent("Wattcher.icns").path]
-try tool.run()
-tool.waitUntilExit()
-if tool.terminationStatus != 0 { throw CocoaError(.fileWriteUnknown) }
+
+func run(_ tool: String, _ arguments: [String]) throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+    process.arguments = [tool] + arguments
+    try process.run()
+    process.waitUntilExit()
+    if process.terminationStatus != 0 { throw CocoaError(.fileWriteUnknown) }
+}
+
+// An ICNS file and each of its entries have a four-byte tag followed by
+// a big-endian size that includes the eight-byte header.
+func entry(_ tag: Data, _ contents: Data) -> Data {
+    let size = UInt32(contents.count + 8).bigEndian
+    return tag + withUnsafeBytes(of: size) { Data($0) } + contents
+}
+
+// iconutil re-encodes the source images, so compress the embedded PNGs afterward.
+let packed = temporary.appendingPathComponent("Wattcher.icns")
+try run("iconutil", ["-c", "icns", iconset.path, "-o", packed.path])
+let original = try Data(contentsOf: packed)
+var entries = Data()
+var offset = 8
+while offset < original.count {
+    guard original.count - offset >= 8 else { throw CocoaError(.fileReadCorruptFile) }
+    let size = original.withUnsafeBytes {
+        $0.loadUnaligned(fromByteOffset: offset + 4, as: UInt32.self)
+    }
+    let end = offset + Int(UInt32(bigEndian: size))
+    guard end >= offset + 8, end <= original.count else { throw CocoaError(.fileReadCorruptFile) }
+    let tag = original.subdata(in: offset..<offset + 4)
+    var payload = original.subdata(in: offset + 8..<end)
+    if payload.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
+        let input = temporary.appendingPathComponent("icon.png")
+        let output = temporary.appendingPathComponent("compressed.png")
+        try payload.write(to: input)
+        // These three Sub/adaptive filters match an exhaustive search on this icon.
+        // Keep the sRGB tag and skip the redundant gamma and chromaticity chunks.
+        try run("pngcrush", ["-q", "-m", "8", "-m", "10", "-m", "112", "-max", "1048576",
+                            "-rem", "gAMA", "-rem", "cHRM", input.path, output.path])
+        let compressed = try Data(contentsOf: output)
+        if compressed.count < payload.count { payload = compressed }
+    }
+    entries.append(entry(tag, payload))
+    offset = end
+}
+let result = entry(Data("icns".utf8), entries)
+try result.write(to: directory.appendingPathComponent("Wattcher.icns"), options: .atomic)

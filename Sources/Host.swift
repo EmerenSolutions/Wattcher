@@ -136,7 +136,7 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
             sampler = Sampler()
             clearSnapshot()
         }
-        publication = Publication()
+        publication.finishPause(asleep: sampler.asleep)
     }
 
     private func poll(_ trigger: PowerMonitor.Trigger) {

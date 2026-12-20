@@ -38,20 +38,24 @@ plutil -replace CFBundleIdentifier -string io.emeren.wattcher.widget "$info"
 plutil -replace CFBundleExecutable -string WattcherWidget "$info"
 plutil -replace CFBundlePackageType -string 'XPC!' "$info"
 plutil -insert NSExtension -json '{"NSExtensionPointIdentifier":"com.apple.widgetkit-extension"}' "$info"
-flags=(-swift-version 6 -O -parse-as-library -target arm64-apple-macosx14.0 -warnings-as-errors)
+flags=(-swift-version 6 -O -whole-module-optimization -Xlinker -dead_strip
+       -parse-as-library -target arm64-apple-macosx14.0 -warnings-as-errors)
 shared=(Sources/Engine.swift Sources/Shared.swift)
+widgetExe="$extension/Contents/MacOS/WattcherWidget"
+hostExe="$app/Contents/MacOS/Wattcher"
 # macOS starts the extension runtime before it calls the Swift widget entry point.
 xcrun swiftc "${flags[@]}" -module-name WattcherWidget -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
-    "${shared[@]}" Sources/{Face,Widget}.swift -o "$extension/Contents/MacOS/WattcherWidget"
-widgetExe="$extension/Contents/MacOS/WattcherWidget"
+    "${shared[@]}" Sources/{Face,Widget}.swift -o "$widgetExe"
+xcrun swiftc "${flags[@]}" -module-name WattcherHost \
+    "${shared[@]}" Sources/{Sensor,Monitor,Publisher,Host}.swift -o "$hostExe"
+# Keep exported symbols and check the final entry point before signing either bundle.
+xcrun strip -S -x "$widgetExe" "$hostExe"
 entry=$(xcrun otool -l "$widgetExe" | awk '/cmd LC_MAIN/{found=1} found && /entryoff/{print $2}')
 stub=$(xcrun otool -Iv "$widgetExe" | awk '/__stubs/{stubs=1;next} /^Indirect symbols/{stubs=0} stubs && /_NSExtensionMain$/{print $1}')
 if [[ -z "$entry" || -z "$stub" ]] || (( 0x100000000 + entry != stub )); then
     echo "Missing macOS extension entry point" >&2
     exit 1
 fi
-xcrun swiftc "${flags[@]}" -module-name WattcherHost \
-    "${shared[@]}" Sources/{Sensor,Monitor,Publisher,Host}.swift -o "$app/Contents/MacOS/Wattcher"
 for bundle in "$extension" "$app"; do
     codesign -f --timestamp=none --options runtime --sign "$identity" \
         --entitlements "$entitlements" "$bundle"

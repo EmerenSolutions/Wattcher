@@ -2,11 +2,11 @@
 
 Wattcher shows your MacBook’s power input, power usage and charging status in a Notification Center widget.
 
-**Free forever** · [Open source (MIT)](LICENSE) · Under 2 MB installed
+**Free forever** · [Open source (MIT)](LICENSE) · Under 1.2 MB installed
 
 **Light on CPU.** Wattcher pauses power sampling while your Mac sleeps and when it detects that you’ve removed the last widget.
 
-**[Download Wattcher 0.2.3 beta (ZIP)](https://github.com/EmerenSolutions/Wattcher/releases/download/v0.2.3/Wattcher-0.2.3-arm64.zip)** · [Release notes and SHA-256 checksum](https://github.com/EmerenSolutions/Wattcher/releases/tag/v0.2.3)
+**[Download Wattcher 0.2.4 beta (ZIP)](https://github.com/EmerenSolutions/Wattcher/releases/download/v0.2.4/Wattcher-0.2.4-arm64.zip)** · [Release notes and SHA-256 checksum](https://github.com/EmerenSolutions/Wattcher/releases/tag/v0.2.4)
 
 For Apple silicon MacBooks with macOS 14 or later. Signed with Developer ID and notarized by Apple.
 
@@ -16,7 +16,7 @@ For Apple silicon MacBooks with macOS 14 or later. Signed with Developer ID and 
 
 ## Install the beta
 
-1. [Download the ZIP](https://github.com/EmerenSolutions/Wattcher/releases/download/v0.2.3/Wattcher-0.2.3-arm64.zip) and double-click it to extract Wattcher.
+1. [Download the ZIP](https://github.com/EmerenSolutions/Wattcher/releases/download/v0.2.4/Wattcher-0.2.4-arm64.zip) and double-click it to extract Wattcher.
 2. If you already have Wattcher running, quit it in Activity Monitor. Keep only one installed copy.
 3. Drag **Wattcher** into **Applications** and open it once.
 

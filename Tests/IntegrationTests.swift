@@ -2,7 +2,94 @@ import Foundation
 
 @main
 struct IntegrationTests {
+    static func checkRefreshTiming() {
+        let start = Date(timeIntervalSinceReferenceDate: 25_000)
+        func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
+        var publication = Publication()
+        var writes = 0
+        func poll(_ time: Double, source: Double, plugged: Bool = true) -> Bool {
+            let reading = Reading(date: at(source), inputW: plugged ? 15 : 0, usageW: 20,
+                                  status: .draining, plugged: plugged)
+            return publication.publish(reading, now: at(time)) { _ in writes += 1 }
+        }
+
+        // A quiet interval followed by two readings two seconds apart.
+        precondition(poll(-60, source: -60))
+        precondition(poll(0, source: 0))
+        precondition(!poll(2, source: 2) && writes == 2)
+        precondition(!poll(5, source: 2) && writes == 3)
+        precondition(!poll(14.99, source: 2))
+        precondition(poll(15, source: 2) && writes == 3)
+        precondition(!poll(16, source: 2))
+        // During the cooldown, a saved sample still gets its ordinary reload.
+        precondition(!poll(20, source: 20))
+        precondition(!poll(30, source: 20))
+        precondition(!poll(59.99, source: 20))
+        precondition(poll(60, source: 20))
+        // A 45-second advance in the source or a power change bypasses the limit.
+        precondition(poll(65, source: 65))
+        precondition(poll(66, source: 66, plugged: false))
+        publication.finishPause(asleep: false)
+        precondition(poll(105, source: 105))
+        precondition(poll(175, source: 175))
+        precondition(!poll(180, source: 180))
+        precondition(!poll(194.99, source: 180))
+        precondition(poll(195, source: 180))
+        precondition(!poll(400, source: 180)) // No update pending.
+        precondition(poll(405, source: 405))
+        precondition(poll(420, source: 420))
+
+        // Even after the cooldown expires, a continuous stream stays on the
+        // ordinary schedule until there is another gap in hardware updates.
+        for second in 421...825 {
+            let expected = (second - 420).isMultiple(of: 45)
+            precondition(poll(Double(second), source: Double(second)) == expected)
+        }
+    }
+
+    static func checkSleepPublication() {
+        let start = Date(timeIntervalSinceReferenceDate: 25_000)
+        func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
+        func sample(_ seconds: Double) -> PowerSample {
+            PowerSample(date: at(seconds), inputMW: 23000, usageMW: 11000, batteryMW: 12000, plugged: true)
+        }
+        enum Failure: Error { case write }
+        for staleFirst in [false, true] {
+            for failedClear in [false, true] {
+                var sampler = Sampler()
+                var publication = Publication()
+                var writes: [Reading?] = []
+                func poll(_ source: Double, _ time: Double) -> Bool {
+                    let value = sampler.accept(sample(source), at: at(time))
+                    return publication.publish(value, now: at(time)) { writes.append($0) }
+                }
+                precondition(poll(0, 0))
+                sampler.sleep()
+                let cleared = try? publication.publish(nil, now: at(1)) { value in
+                    if failedClear { throw Failure.write }
+                    writes.append(value)
+                }
+                precondition(cleared == (failedClear ? nil : true))
+                publication.finishPause(asleep: sampler.asleep)
+                sampler.wake(at: at(2))
+                if staleFirst {
+                    precondition(poll(0, 2) == failedClear)
+                    precondition(!poll(0, 2.5))
+                    precondition(writes.count == 2 && writes[1] == nil)
+                }
+                // Even a short sleep and an unchanged status must allow fresh data immediately.
+                precondition(poll(3, 3))
+                precondition(writes.count == (failedClear && !staleFirst ? 2 : 3))
+                precondition(writes.last!?.date == at(3))
+                publication.finishPause(asleep: false)
+                precondition(poll(3, 4))
+            }
+        }
+    }
+
     static func main() throws {
+        checkSleepPublication()
+        checkRefreshTiming()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
