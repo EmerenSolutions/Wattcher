@@ -18,7 +18,7 @@ body:
     id: setup
     attributes:
       label: Wattcher version, Mac model and macOS version
-      placeholder: Wattcher 0.2.4, MacBook Pro M5 Pro, macOS 27.3
+      placeholder: Wattcher 1.0.0, MacBook Pro M5 Pro, macOS 27.3
     validations:
       required: true
   - type: dropdown

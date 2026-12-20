@@ -2,6 +2,10 @@
 
 Wattcher has a background helper and a WidgetKit extension. Include both processes when a widget is placed. WidgetKit can suspend or terminate the extension, so a helper-only sample cannot establish the cost of the widget.
 
+## Wattcher 1.0.0
+
+The [stable release](https://github.com/EmerenSolutions/Wattcher/releases/tag/v1.0.0) (build 21) contains 1,194,903 bytes of regular files including the widget. The host and widget executable code sections matched those of test build 20 byte for byte. The measurements below were taken on the named builds, before distribution signing of 1.0.0.
+
 ## Beta baseline
 
 Wattcher 0.2.4 (17) on an M5 Pro MacBook Pro running macOS 27.3, on battery with one widget, 2026-12-20. The installed app matched the extracted release ZIP byte for byte. It contained 1,155,815 bytes of regular files including the extension.
