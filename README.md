@@ -2,7 +2,7 @@
 
 Wattcher shows your MacBook’s power input, power usage and charging status in a Notification Center widget.
 
-**Free forever** · [Open source (MIT)](LICENSE) · 1.4 MB download · Under 2 MB installed
+**Free forever** · [Open source (MIT)](LICENSE) · Under 2 MB installed
 
 **Light on CPU.** Wattcher pauses power sampling while your Mac sleeps and when it detects that you’ve removed the last widget.
 
