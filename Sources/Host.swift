@@ -61,7 +61,7 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
         let status = SMAppService.mainApp.status
         if status == .notRegistered || status == .notFound {
             do { try SMAppService.mainApp.register() } catch {
-                logger.error("Login registration failed: \(error.localizedDescription, privacy: .public)")
+                logger.error("Login registration failed: \(error.localizedDescription, privacy: .private)")
             }
         }
         let events = NSWorkspace.shared.notificationCenter
@@ -170,7 +170,7 @@ final class WattcherApp: NSObject, NSApplicationDelegate {
             }
             writeFailed = false
         } catch {
-            if !writeFailed { logger.error("Snapshot write failed: \(error.localizedDescription, privacy: .public)") }
+            if !writeFailed { logger.error("Snapshot write failed: \(error.localizedDescription, privacy: .private)") }
             writeFailed = true
         }
     }

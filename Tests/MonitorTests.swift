@@ -48,6 +48,7 @@ struct MonitorTests {
         testLateReplies()
         testListenerRecovery()
         testListenerBackoff()
+        testActiveTeardown()
         testInterruptedRegistration()
         print("Placement, notification, backoff, recovery and sleep transitions passed")
         if liveTimers {
@@ -81,6 +82,22 @@ struct MonitorTests {
         var context = CFRunLoopSourceContext()
         context.perform = { _ in }
         return CFRunLoopSourceCreate(nil, 0, &context)
+    }
+
+    /// The listener borrows its owner. Dropping the owner during a pending
+    /// placement query must invalidate that source before another callback.
+    private static func testActiveTeardown() {
+        var source: CFRunLoopSource?
+        var monitor: PowerMonitor? = PowerMonitor(
+            makeSource: { owner in
+                source = fakeSource(owner)
+                return source
+            }, read: { _ in }, stop: {})
+        monitor?.update(placement: true)
+        _ = monitor?.beginQuery()
+        precondition(CFRunLoopContainsSource(CFRunLoopGetMain(), source, .defaultMode))
+        monitor = nil
+        precondition(!CFRunLoopSourceIsValid(source))
     }
 
     private static func testListenerRecovery() {
