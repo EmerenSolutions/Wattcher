@@ -1,25 +1,52 @@
 """Offline release guards. Never invoke signing tools, Xcode or a network remote."""
 from contextlib import redirect_stdout
 from io import StringIO
+import os
 from pathlib import Path
 import plistlib
 import stat
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
-from zipfile import ZipInfo
+from zipfile import ZipFile, ZipInfo
 
 import release
 
 
 class ReleaseGuards(unittest.TestCase):
+    def test_round_trip_with_restrictive_umask(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app, target, extracted = root / release.APP, root / "test.zip", root / "unpacked"
+            previous = os.umask(0o077)
+            try:
+                for path, mode in release.layout().items():
+                    if stat.S_ISREG(mode):
+                        (app / path).parent.mkdir(parents=True, exist_ok=True)
+                        (app / path).write_bytes(str(path).encode())
+                approved = release.distribution_files(app, normalize=True)
+                release.run("ditto", "-c", "-k", "--norsrc", "--keepParent", app, target)
+                with ZipFile(target) as archive:
+                    release.check_entries(archive, legacy=False)
+                release.run("ditto", "-x", "-k", target, extracted)
+            finally:
+                os.umask(previous)
+            copy = extracted / release.APP
+            self.assertEqual(release.distribution_files(copy), approved)
+            (copy / "Contents/Resources/LICENSE").chmod(0o600)
+            with self.assertRaisesRegex(SystemExit, "permissions"):
+                release.distribution_files(copy)
+            os.link(app / "Contents/Info.plist", root / "linked")
+            with self.assertRaisesRegex(SystemExit, "hard link"):
+                release.distribution_files(app, normalize=True)
+
     def test_exact_zip_layout(self):
         modes = release.layout()
         entries = []
         for path, mode in modes.items():
-            directory = any(path in other.parents for other in modes)
+            directory = stat.S_ISDIR(mode)
             entry = ZipInfo(str(Path(release.APP) / path) + ("/" if directory else ""))
-            entry.external_attr = ((stat.S_IFDIR if directory else stat.S_IFREG) | mode) << 16
+            entry.external_attr = mode << 16
             entries.append(entry)
 
         def verify(items):
