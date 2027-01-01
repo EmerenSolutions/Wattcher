@@ -41,13 +41,9 @@ Status comes from the battery's own unrounded power reading. A plug beside **DRA
 | DRAINING | Below -0.5 W |
 | UNAVAILABLE | Missing, invalid or expired reading |
 
-## Refresh and hardware support
+## macOS support and refresh timing
 
-| Environment | Coverage |
-| --- | --- |
-| M5 Pro MacBook Pro, macOS 27.3 | Live battery readings, helper and widget observed together |
-| Other Apple silicon MacBooks with macOS 14 or later | Supported target. Battery telemetry and update frequency can vary |
-| Intel Macs and desktop Macs | Unsupported |
+**macOS 14 or later** · Live battery readings tested on **macOS 27.3**
 
 The background app listens for power changes and normally checks for missed updates every five seconds. It pauses sampling while your Mac sleeps and checks for widgets about every 30 seconds while awake.
 
