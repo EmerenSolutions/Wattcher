@@ -2,110 +2,48 @@
 
 [![Offline checks](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/EmerenSolutions/Wattcher?label=release)](https://github.com/EmerenSolutions/Wattcher/releases)
 
-Wattcher shows your MacBook’s power input, power usage and charging status in a Notification Center widget.
+Wattcher is a Notification Center widget that shows how much power your MacBook draws from the charger, how much it uses and whether the battery is charging.
 
-**Free forever** · [Open source (MIT)](LICENSE) · About 1.2 MB installed
-
-**Light on CPU.** Wattcher pauses power sampling during sleep and when WidgetKit reports no Wattcher widgets.
+**Free forever** · [Open source (MIT)](LICENSE) · [About 1.2 MB installed](Docs/Performance.md#wattcher-100)
 
 **[Download Wattcher 1.0.0 (ZIP)](https://github.com/EmerenSolutions/Wattcher/releases/download/v1.0.0/Wattcher-1.0.0-arm64.zip)** · [Release notes](https://github.com/EmerenSolutions/Wattcher/releases/tag/v1.0.0) · [SHA-256 checksum](https://github.com/EmerenSolutions/Wattcher/releases/download/v1.0.0/Wattcher-1.0.0-arm64.zip.sha256)
 
-For Apple silicon MacBooks with macOS 14 or later. Signed with Developer ID and notarized by Apple.
+For Apple silicon MacBooks running macOS 14 or later. Battery readings tested on macOS 27.3. Signed with Developer ID and notarized by Apple.
 
-![Small and medium Wattcher widgets in dark and light appearances, including a Mac draining while plugged in](Docs/Preview.png)
+<img src="Docs/Preview.png" width="548" alt="Small and medium Wattcher widgets in light and dark mode showing charging, draining on battery and draining while plugged in">
 
-*The preview uses fixed example readings.*
+*The top-right widget shows DRAINING while plugged in. The Mac uses 42 W and the charger supplies 30 W. The battery covers the remaining 12 W.*
 
 ## Install Wattcher
 
-1. [Download the ZIP](https://github.com/EmerenSolutions/Wattcher/releases/download/v1.0.0/Wattcher-1.0.0-arm64.zip) and double-click it to extract Wattcher.
-2. If you already have Wattcher running, quit it in Activity Monitor. Keep only one installed copy.
-3. Drag **Wattcher** into **Applications** and open it once.
+1. [Download the ZIP](https://github.com/EmerenSolutions/Wattcher/releases/download/v1.0.0/Wattcher-1.0.0-arm64.zip) and unzip it. If you’re updating, quit Wattcher in Activity Monitor first.
+2. Drag **Wattcher** into **Applications**, replacing any previous copy, and open it once. It runs in the background without a window, Dock icon or menu bar item.
+3. Click the date in the menu bar, choose **Edit Widgets** and search for **Wattcher**.
+4. Drag the **Small** (stacked) or **Medium** (side-by-side) widget into Notification Center and click **Done**.
 
-Wattcher runs without a window, Dock icon or menu bar item. When you open it, Wattcher requests login registration if macOS reports that the item is missing or unregistered. If macOS requests approval, enable Wattcher under **System Settings > General > Login Items**.
-
-### Add the widget
-
-1. Click the date in the menu bar to open Notification Center.
-2. Choose **Edit Widgets** and search for **Wattcher**.
-3. Pick **Small** for stacked rows or **Medium** for side-by-side readings. Drag the widget into place and click **Done**.
+Wattcher registers to start at login. If prompted, allow it under **System Settings > General > Login Items**.
 
 ## Reading the widget
 
-**Input** shows the power reaching your Mac. A 65 W charger can show 12 W here if that's all the Mac draws. **Usage** shows how much power your Mac consumes. Both round to whole watts.
+**Input** is the power reaching your Mac. A 65 W charger might supply just 12 W. **Usage** is the power your Mac consumes.
 
-Status comes from the battery's own unrounded power reading. A plug beside **DRAINING** means the battery is helping power your Mac even with a charger connected.
+Both round to whole watts. Status comes from the battery’s unrounded reading.
 
-| Status | Battery power |
-| --- | --- |
-| CHARGING | Above +0.5 W |
-| IDLE | Between -0.5 W and +0.5 W, inclusive |
-| DRAINING | Below -0.5 W |
-| UNAVAILABLE | Missing, invalid or expired reading |
+- **CHARGING** - More than 0.5 W flows into the battery.
+- **IDLE** - Battery power is within 0.5 W of zero.
+- **DRAINING** - The battery supplies more than 0.5 W. A plug icon means the charger is connected.
+- **UNAVAILABLE** - Wattcher has no valid recent reading.
 
-## Refresh and hardware support
+macOS controls when the widget refreshes. Opening Notification Center won’t force an update.
 
-| Environment | Coverage |
-| --- | --- |
-| M5 Pro MacBook Pro, macOS 27.3 | Live battery readings, helper and widget observed together |
-| Other Apple silicon MacBooks with macOS 14 or later | Supported target. Battery telemetry and update frequency can vary |
-| Intel Macs and desktop Macs | Unsupported |
+## Privacy
 
-The background app listens for power changes and normally checks for missed updates every five seconds. It checks for widgets about every 30 seconds.
+Wattcher keeps only the latest reading on your Mac. It uses no network services, collects no analytics and cannot change how your Mac charges.
 
-Wattcher reads `SystemPowerIn`, `SystemLoad` and `BatteryPower` from `AppleSmartBattery` through IOKit. Availability and timing vary by model and macOS version. Some Macs report only once a minute. Wattcher averages up to ten seconds of consecutive samples and ignores duplicates.
+## Documentation and contributing
 
-WidgetKit controls when changes appear. Opening Notification Center doesn't force a refresh. Wattcher schedules the reading's age to appear after one minute and **UNAVAILABLE** after five minutes. macOS can delay either update.
-
-Run this command to check login registration, the last reading and the widget count reported by WidgetKit.
-
-```sh
-/Applications/Wattcher.app/Contents/MacOS/Wattcher --status
-```
-
-For a source installation, use `~/Applications` instead of `/Applications`. Wattcher 1.0.0 supports `--status --json` for [structured diagnostics](Docs/Performance.md#diagnostics).
-
-After you remove the last widget, Wattcher clears its reading and stops sampling when WidgetKit reports zero. On macOS 27.3 we saw removed widgets stay registered until Notification Center restarted. [How to check](Docs/Performance.md#widget-removal).
-
-## Privacy and removal
-
-The sandboxed app and widget share one local file containing the latest snapshot. Wattcher keeps no reading history, uses no network services and collects no analytics. It cannot change charging behavior.
-
-To uninstall, remove the widget, remove Wattcher from Login Items, quit Wattcher in Activity Monitor and move Wattcher from its Applications folder to the Trash.
-
-## Install from source
-
-The build scripts use Apple’s command-line tools and require no third-party packages. To build from source, you'll need the following.
-
-- An Apple silicon MacBook running macOS 14 or later
-- A recent Xcode with Swift 6.2 or later
-- An Apple Development certificate with its private key in your keychain
-
-```sh
-git clone https://github.com/EmerenSolutions/Wattcher.git
-cd Wattcher
-./install.sh
-```
-
-The installer builds, signs and launches `~/Applications/Wattcher.app`. To update a Git checkout, run `git pull --ff-only` and then `./install.sh`. To build without installing, run `./build.sh`. It prints the path to the signed app.
-
-The build reuses the installed app's signing identity when available or selects the only Apple Development identity. To choose one explicitly, replace the placeholder with its SHA-1 fingerprint from the first command.
-
-```sh
-security find-identity -v -p codesigning
-SIGN_IDENTITY="YOUR_CERTIFICATE_SHA1" ./install.sh
-```
-
-## Development
-
-See [Contributing](CONTRIBUTING.md) for setup and pull requests, [Performance](Docs/Performance.md) for measurements and [AGENTS.md](AGENTS.md) for engineering guidance.
-
-Run `./test.sh` for fixture and integration tests, Swift type checks and rendering checks. These tests run without a signing certificate or an installed copy of Wattcher.
-
-- `./test.sh --live --timers` also checks the hardware sensor and exercises the fallback timer.
-- `./preview.sh` regenerates the preview from fixed readings.
-
-[Issues](https://github.com/EmerenSolutions/Wattcher/issues) and pull requests are welcome. For hardware reports, include your Mac model, macOS version and what you expected to see. Please omit serial numbers and raw hardware dumps.
+- [Refresh timing and diagnostics](Docs/Performance.md#refresh-timing) · [Uninstall Wattcher](Docs/Performance.md#uninstall-wattcher)
+- [Install from source](CONTRIBUTING.md#install-from-source) · [Contribute](CONTRIBUTING.md) · [Report a problem](https://github.com/EmerenSolutions/Wattcher/issues/new/choose)
 
 ## License
 

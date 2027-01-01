@@ -34,7 +34,25 @@ The source app contained 1,197,111 bytes of regular files, including its extensi
 
 The number of widget refreshes affects CPU cost. The three groups recorded 9, 8 and 6 requests respectively. Each had a matching service log event within one second. Dividing the combined CPU time of both processes by the number of requests gives 71, 79 and 87 ms per request respectively. That ratio includes background work and does not measure rendering latency. These short runs do not establish a battery-life improvement or a guaranteed refresh interval.
 
+## Refresh timing
+
+Wattcher reads `SystemPowerIn`, `SystemLoad` and `BatteryPower` from `AppleSmartBattery` through IOKit. Availability and timing vary by model and macOS version. Some Macs report only once a minute.
+
+The helper listens for power changes and normally checks for missed updates every five seconds. It averages up to ten seconds of consecutive readings, counting each hardware timestamp once. The battery’s unrounded average determines the charging status. The sandboxed helper and widget share a single local file containing the latest snapshot.
+
+WidgetKit controls when a new reading appears. Wattcher schedules the reading’s age to appear after one minute and **UNAVAILABLE** after five minutes. macOS can delay either update.
+
+Sampling pauses during sleep. While awake, the helper checks for widgets about every 30 seconds. When WidgetKit reports zero, Wattcher clears the reading and stops sampling. If sampling continues after you remove the last widget, see [Widget removal](#widget-removal).
+
 ## Diagnostics
+
+Wattcher registers to start at login if needed. To check login registration, the latest reading and the widget count reported by WidgetKit, run the installed app’s status command.
+
+```sh
+/Applications/Wattcher.app/Contents/MacOS/Wattcher --status
+```
+
+For a [source installation](../CONTRIBUTING.md#install-from-source), use `~/Applications` instead of `/Applications`.
 
 Run the installed helper with `--status --json` for a single probe. Wattcher 1.0.0 emits JSON with `schemaVersion` 1, `login`, `placedWidgets`, `reading` and `errors`. A reading contains its hardware timestamp in Unix seconds (`date`), `status`, `inputW`, `usageW`, `plugged` and, when known, `sampleCount`. Unavailable fields are omitted. A failed check exits 1 and preserves any successful fields. Zero widgets and a cleared snapshot are expected together.
 
@@ -74,3 +92,7 @@ For a source installation use `--app "$HOME/Applications/Wattcher.app"`. If ther
 4. Add one widget back. Verify the count returns to one and the widget displays a new hardware reading without relaunching Wattcher.
 
 On macOS 27.3, Notification Center logged removal while WidgetKit kept reporting the widget. Wattcher continued sampling. If `widgetStillReported` persists with no widgets left, record the failed automatic check first. Quitting the current user's **NotificationCenter** process in Activity Monitor briefly interrupts widgets and banners. On the test Mac it relaunched, the count dropped to zero and Wattcher cleared the reading on its next check. Record a repeat after that restart as recovery, separately from automatic removal.
+
+## Uninstall Wattcher
+
+Remove the widget from Notification Center and the desktop. Remove Wattcher under **System Settings > General > Login Items**, quit it in Activity Monitor and move the app from its Applications folder to the Trash.

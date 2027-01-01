@@ -2,7 +2,7 @@
 
 ## Check the candidate
 
-Use a clean checkout of the reviewed commit on an Apple silicon Mac with Xcode, Python 3 and the existing Apple Development identity. Xcode must already have access to the matching team's Developer ID signing and notarization. If several development identities are available, set `SIGN_IDENTITY` as described in the [README](README.md#install-from-source).
+Use a clean checkout of the reviewed commit on an Apple silicon Mac with Xcode, Python 3 and the existing Apple Development identity. Xcode must already have access to the matching team's Developer ID signing and notarization. If several development identities are available, set `SIGN_IDENTITY` as described in the [source installation guide](CONTRIBUTING.md#install-from-source).
 
 1. Confirm the next version in `Resources/Info.plist`. Check the existing tags and GitHub Releases. Never move a published tag or submit an existing release again.
 2. Run `./Tools/quality.sh`, `./test.sh`, `python3 Tools/test_release.py` and `./Tools/test-packaging.sh`. The release test simulates Git and Xcode without any network requests. The packaging test builds the real host and extension twice in parallel using an isolated counter and ad hoc signatures. Its outputs are disposable. No developer credentials are needed in CI.

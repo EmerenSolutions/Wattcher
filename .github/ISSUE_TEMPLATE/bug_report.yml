@@ -33,4 +33,4 @@ body:
     id: readings
     attributes:
       label: For reading or refresh issues
-      description: Which widget size, battery or external power, displayed values and approximate age? If possible include just the login status, source age and widget count from the README status command.
+      description: Which widget size, battery or external power, displayed values and approximate age? If possible include just the login status, source age and widget count from the [status command](https://github.com/EmerenSolutions/Wattcher/blob/main/Docs/Performance.md#diagnostics).
