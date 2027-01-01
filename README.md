@@ -2,19 +2,17 @@
 
 [![Offline checks](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/EmerenSolutions/Wattcher/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/EmerenSolutions/Wattcher?label=release)](https://github.com/EmerenSolutions/Wattcher/releases)
 
-Wattcher shows your MacBook’s power input, power usage and charging status in a Notification Center widget.
+Wattcher shows how much power reaches your MacBook, how much it uses and whether the battery is charging. See all three in one Notification Center widget.
 
-**Free forever** · [Open source (MIT)](LICENSE) · About 1.2 MB installed
-
-**Light on CPU.** Wattcher pauses power sampling during sleep and when WidgetKit reports no Wattcher widgets.
+**Free forever** · [Open source (MIT)](LICENSE) · [About 1.2 MB installed](Docs/Performance.md#wattcher-100)
 
 **[Download Wattcher 1.0.0 (ZIP)](https://github.com/EmerenSolutions/Wattcher/releases/download/v1.0.0/Wattcher-1.0.0-arm64.zip)** · [Release notes](https://github.com/EmerenSolutions/Wattcher/releases/tag/v1.0.0) · [SHA-256 checksum](https://github.com/EmerenSolutions/Wattcher/releases/download/v1.0.0/Wattcher-1.0.0-arm64.zip.sha256)
 
 For Apple silicon MacBooks with macOS 14 or later. Signed with Developer ID and notarized by Apple.
 
-![Small and medium Wattcher widgets in dark and light appearances, including a Mac draining while plugged in](Docs/Preview.png)
+<img src="Docs/Preview.png" width="548" alt="Small and medium Wattcher widgets in light and dark mode showing charging, draining on battery and draining while plugged in">
 
-*The preview uses fixed example readings.*
+*In the top-right example, the charger supplies 30 W and the Mac uses 42 W. The battery makes up the difference, so the widget shows DRAINING even with the plug connected.*
 
 ## Install Wattcher
 
@@ -22,7 +20,7 @@ For Apple silicon MacBooks with macOS 14 or later. Signed with Developer ID and 
 2. If you already have Wattcher running, quit it in Activity Monitor. Keep only one installed copy.
 3. Drag **Wattcher** into **Applications** and open it once.
 
-Wattcher runs without a window, Dock icon or menu bar item. When you open it, Wattcher requests login registration if macOS reports that the item is missing or unregistered. If macOS requests approval, enable Wattcher under **System Settings > General > Login Items**.
+Wattcher opens in the background. You won’t see a window, Dock icon or menu bar item. It registers to start at login if needed. If macOS requests approval, enable Wattcher under **System Settings > General > Login Items**.
 
 ### Add the widget
 
@@ -51,7 +49,7 @@ Status comes from the battery's own unrounded power reading. A plug beside **DRA
 | Other Apple silicon MacBooks with macOS 14 or later | Supported target. Battery telemetry and update frequency can vary |
 | Intel Macs and desktop Macs | Unsupported |
 
-The background app listens for power changes and normally checks for missed updates every five seconds. It checks for widgets about every 30 seconds.
+The background app listens for power changes and normally checks for missed updates every five seconds. It pauses sampling while your Mac sleeps and checks for widgets about every 30 seconds while awake.
 
 Wattcher reads `SystemPowerIn`, `SystemLoad` and `BatteryPower` from `AppleSmartBattery` through IOKit. Availability and timing vary by model and macOS version. Some Macs report only once a minute. Wattcher averages up to ten seconds of consecutive samples and ignores duplicates.
 
